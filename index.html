@@ -585,6 +585,8 @@ details.fxm summary{display:flex;align-items:center;gap:12px;cursor:pointer;list
 .rfrow input[type=number]{width:58px;flex:none;margin:0;text-align:center;padding:9px 6px}
 .cwrf.dl{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center}.cwrf.dl>span:last-child{text-align:right}
 .dsc{color:var(--dim);font-weight:800;white-space:nowrap}.dsc .cwwn{color:#fff}
+.lgst{width:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:8px;margin:2px 0 6px 46px}.lgst label{margin:0 0 4px;font-size:9px}.lgst input{padding:8px 10px}
+.ftbl .up{color:#7be0a0;font-weight:700}.ftbl .dn{color:#ff8a8a;font-weight:700}
 button.xs{padding:6px 10px;font-size:11px}.cwscr.xs{gap:10px}
 </style>
 </head>
@@ -662,7 +664,7 @@ button.xs{padding:6px 10px;font-size:11px}.cwscr.xs{gap:10px}
 <section class="view" id="v_clans" hidden style="margin-top:26px">
   <div><h2>Clans</h2><div class="sub">Ranked by placement. Click a clan to open it.</div></div>
   <div class="acts" id="myclans" style="margin:14px 0 0"></div>
-  <div class="cwbtns"><button class="cwb" data-cw="res"><b>Clan wars · Results</b><span>Scores and round-by-round</span></button><button class="cwb" data-cw="fix"><b>Clan wars · Fixtures</b><span>Matchups, times and line-ups</span></button><button class="cwb" data-cw="lg"><b>Clan wars · Leagues</b><span>Gold &amp; Silver standings</span></button></div>
+  <div class="cwbtns"><button class="cwb" data-cw="res"><b>Clan wars · Results</b><span>Scores and round-by-round</span></button><button class="cwb" data-cw="fix"><b>Clan wars · Fixtures</b><span>Matchups, times and line-ups</span></button><button class="cwb" data-cw="lg"><b>Clan wars · Leagues</b><span>Gold &amp; Silver standings and rules</span></button></div>
   <div class="bar" style="margin-top:16px"><div class="sl" id="clcount" style="padding-bottom:12px"></div><input id="clq" placeholder="Search clans…" autocomplete="off" style="max-width:240px;margin-bottom:10px"></div>
   <div class="cols cl"><span>#</span><span>CLAN</span><span>MEMBERS</span></div>
   <div class="list simple" id="clans_list"></div>
@@ -2213,49 +2215,97 @@ function fxMatchView(m){
   const has=(m.mainA||[]).length+(m.subA||[]).length+(m.mainB||[]).length+(m.subB||[]).length;
   return `<div class="vsw"><div class="vsc">${clSide(m.a)}<div class="vsm"><b>VS</b><span>${m.at?esc(fxWhen(m.at)):"Time TBD"}</span></div>${clSide(m.b,"r")}</div>${has?`<details class="vdt"><summary>Line-ups</summary><div class="fxl" style="margin:6px 0 0">${side(m.a,m.mainA,m.subA)}${side(m.b,m.mainB,m.subB)}</div></details>`:""}</div>`;
 }
-/* ---- Gold / Silver leagues ---- */
-const LG={gold:{n:"Gold League",e:"📀",d:"Established and highly skilled clans."},silver:{n:"Silver League",e:"💿",d:"Developing clans looking to reach a higher stage."}};
-function lgParse(t){try{const o=JSON.parse(t||"{}"),f=a=>Array.isArray(a)?a.map(String):[];return{gold:f(o.gold),silver:f(o.silver)}}catch(e){return{gold:[],silver:[]}}}
+/* ---- Gold / Silver leagues (LP and RP are entered by hand in the panel, never from results) ---- */
+const LG={gold:{n:"Gold League",d:"Established and highly skilled clans."},silver:{n:"Silver League",d:"Developing clans looking to reach a higher stage."}};
+const lgZero=()=>({lp:0,rp:0,gl:0,gr:0});
+function lgParse(t){try{const o=JSON.parse(t||"{}"),f=a=>Array.isArray(a)?a.map(String):[],st={};
+  Object.keys(o.stats||{}).forEach(id=>{const x=o.stats[id]||{};st[id]={lp:+x.lp||0,rp:+x.rp||0,gl:+x.gl||0,gr:+x.gr||0}});
+  return{gold:f(o.gold),silver:f(o.silver),stats:st}}catch(e){return{gold:[],silver:[],stats:{}}}}
 const lgClan=id=>clans.find(c=>String(c.id)===String(id));
+const lgSt=(src,id)=>(src.stats&&src.stats[String(id)])||lgZero();
+const lgG=n=>n>0?"+"+n:n<0?String(n):"0";
+const lgCls=n=>n>0?"up":n<0?"dn":"";
 function lgStand(ids){
-  const S={};ids.forEach(id=>{if(lgClan(id))S[String(id)]={id:String(id),p:0,w:0,l:0,lp:0,rp:0}});
-  cwRs.weeks.forEach(wk=>(wk.matches||[]).forEach(m=>{
-    const s=rScore(m);if(s.a===s.b)return;
-    const win=String(s.a>s.b?m.a:m.b),lose=String(s.a>s.b?m.b:m.a),d=Math.abs(s.a-s.b);
-    if(S[win]){S[win].p++;S[win].w++;S[win].lp+=3;S[win].rp+=d}
-    if(S[lose]){S[lose].p++;S[lose].l++;S[lose].rp-=d}
-  }));
-  return Object.values(S).sort((a,b)=>(b.lp-a.lp)||(b.rp-a.rp)||byName(lgClan(a.id),lgClan(b.id)));
+  return ids.filter(lgClan).map(id=>Object.assign({id:String(id)},lgSt(cwLg,id)))
+    .sort((x,y)=>(y.lp-x.lp)||(y.rp-x.rp)||byName(lgClan(x.id),lgClan(y.id)));
 }
+const LG_DOC=[
+ ["1. Introduction",[
+  "Clan Wars are organised matches in Competitive Jujutsu Shenanigans between clans. Clans compete throughout monthly seasons, earning points and fighting to be the best in their respective leagues.",
+  "Clans have a minimum of 5 players inside of Comp that differ in skill level and playstyle. Clan Wars are played in gladiator-style fights and have been around for years.",
+  "The competition is inspired by football leagues, with seasonal standings, championships and promotion between leagues."]],
+ ["2. Leagues",[
+  "Clans compete in 2 separate leagues:",
+  "• Gold League: Established and Highly skilled clans.",
+  "• Silver League: Developing clans looking to reach a higher stage.",
+  "At the end of each season, the best-performing clans are rewarded with championships and promotion, while the lowest-performing clans may face relegation or removal."]],
+ ["3. Match Format",[
+  "Clan Wars use FT5 Gladiator format: This means only 1 player per line fights at a time, until no players remain on one side. This is done until one clan wins 5 times. Furthermore:",
+  "• 5 players per clan",
+  "• 3 subs max. (Only 8 players per clan are allowed during Clan Wars)",
+  "Whitelisted characters include:",
+  "• Yuji (Vessel), Hakari (Gambler) and Gojo (Honored one)",
+  "• Gojo is a RESTRICTED character; only 1 can be on a single lineup.",
+  "• Yuji gets 95 HP through the HP Block"]],
+ ["4. Scoring System",[
+  "Clan Wars use a football-inspired point system:",
+  "• Win = +3 League Points (LP)",
+  "• Lose = +0 League Points",
+  "You can’t get a draw in Clan Wars.",
+  "In addition, every round affects a clan’s Round Points (RP). E.g.:",
+  "• 5-0 victory = +5 RP",
+  "• 5-2 victory = +3 RP",
+  "• 5-4 victory = +1 RP",
+  "• 0-5 loss = -5 RP",
+  "• 3-5 loss = -2 RP",
+  "Clans are ranked by League Points first, followed by Round Points ( 3 (+5))"]],
+ ["5. Scheduling & Lineups",[
+  "Each season lasts approximately a month. Clans will receive a set number of assigned wars ranging from 4-7 depending on the situation.",
+  "Both clans must agree on a date and time during a cycle. A cycle is a period of days in which a clan war must happen.",
+  "Failure of a minimum of 5 players to appear within 10 minutes of the scheduled start may result in a forfeit."]],
+ ["6. Rewards",[
+  "Clan Wars offer rewards for both collective and individual achievements.",
+  "Champion Rewards:",
+  "• Gold League Champion (Clan Leader): 200 Robux",
+  "• Silver League Champion (Clan Leader): 50 Robux",
+  "Performance Rewards:",
+  "• Highest kills award each League: 2 Robux per kill",
+  "Gold League Champion:",
+  "• Title: Strongest Clan of Today",
+  "• Awarded to the current Gold League Champion Clan",
+  "Silver League Champion:",
+  "• Title: Strongest Clan of Tomorrow",
+  "• Awarded to the current Silver League Champion Clan"]],
+ ["7. Fair Play & Rules",[
+  "All Clan Wars must follow the established competitive rules.",
+  "Referees oversee matches, enforce regulations and ensure fair play. Their decisions are final during matches, although certain decisions may be reviewed by senior administration.",
+  "Violations such as alting, flagging and repeated rule-breaking can result in penalties or forfeits."]]
+];
 function lgOpen(){
   cwView={k:"lg",w:0};
-  const sg=n=>(n>0?"+":"")+n;
   const tables=["gold","silver"].map(k=>{const L=LG[k],st=lgStand(cwLg[k]);
-    return `<div class="cwc"><h3>${L.e} ${L.n}</h3><div class="sub" style="margin:0 0 8px">${L.d}</div>${st.length?`<div class="fscroll"><table class="ftbl"><thead><tr><th class="n">#</th><th>Clan</th><th class="n">P</th><th class="n">W</th><th class="n">L</th><th class="n">LP</th><th class="n">RP</th></tr></thead><tbody>${st.map((r,i)=>{const c=lgClan(r.id);return `<tr><td class="n">${i+1}</td><td>${ctag(c)}${esc(c.name)}</td><td class="n">${r.p}</td><td class="n">${r.w}</td><td class="n">${r.l}</td><td class="n"><b>${r.lp}</b></td><td class="n">${sg(r.rp)}</td></tr>`}).join("")}</tbody></table></div>`:`<div class="sub">No clans in this league yet.</div>`}</div>`}).join("");
-  const rules=`<div class="cwc"><h3>How leagues work</h3>
-    <div class="cwl">Clans compete in monthly seasons inside two leagues: Gold (established, highly skilled clans) and Silver (developing clans).</div>
-    <div class="cwl">At the end of a season the best clans earn championships and promotion; the lowest may face relegation or removal.</div>
-    <div class="cwg"></div>
-    <div class="cwl"><span class="lb">Match</span> Each match is a set of FT5 duels between line-up members. The clan that wins more FT5s wins the war. No draws.</div>
-    <div class="cwl"><span class="lb">Squad</span> 5 players + up to 3 subs (8 max).</div>
-    <div class="cwl"><span class="lb">Points</span> Win = +3 League Points (LP), loss = 0. Round Points (RP) = FT5s won minus FT5s lost.</div>
-    <div class="cwl"><span class="lb">Rank</span> By LP first, then RP.</div></div>`;
-  openModal(`<div class="cwh"><h2>Clan wars · Leagues</h2><button class="ghost" data-cwx="1">Close</button></div><div class="cwbody">${rules}${tables}</div>${can("cw")?`<div class="acts" style="margin-top:14px"><button class="ghost" data-cwedit="1">Edit in panel</button></div>`:""}`);
+    return `<div class="cwc"><h3>${L.n}</h3><div class="sub" style="margin:0 0 8px">${L.d}</div>${st.length?`<div class="fscroll"><table class="ftbl"><thead><tr><th class="n">#</th><th>Clan</th><th class="n">LP</th><th class="n">RP</th><th class="n">Last CW</th></tr></thead><tbody>${st.map((r,i)=>{const c=lgClan(r.id),none=!r.gl&&!r.gr;return `<tr><td class="n">${i+1}</td><td>${ctag(c)}${esc(c.name)}</td><td class="n"><b>${r.lp}</b></td><td class="n">${lgG(r.rp)}</td><td class="n">${none?"—":`<span class="${lgCls(r.gl)}">${lgG(r.gl)} LP</span> · <span class="${lgCls(r.gr)}">${lgG(r.gr)} RP</span>`}</td></tr>`}).join("")}</tbody></table></div>`:`<div class="sub">No clans in this league yet.</div>`}</div>`}).join("");
+  const rules=LG_DOC.map(([h,ls])=>`<div class="cwc"><h3>${esc(h)}</h3>${ls.map(l=>`<div class="cwl">${esc(l)}</div>`).join("")}</div>`).join("");
+  openModal(`<div class="cwh"><h2>Clan wars · Leagues</h2><button class="ghost" data-cwx="1">Close</button></div><div class="cwbody">${tables}<div class="vwk" style="margin-top:22px">Clan Wars · Rules</div>${rules}</div>${can("cw")?`<div class="acts" style="margin-top:14px"><button class="ghost" data-cwedit="1">Edit in panel</button></div>`:""}`);
   $("#panel").style.width="min(760px,94vw)";$("#panel").style.maxWidth="760px";
 }
 function renderLgPanel(box){
   if(!lgd)lgd=JSON.parse(JSON.stringify(cwLg));
+  if(!lgd.stats)lgd.stats={};
   const taken=new Set([...lgd.gold,...lgd.silver].map(String)),free=clans.filter(c=>!taken.has(String(c.id))).sort(byName);
   const col=k=>{const L=LG[k],o=k==="gold"?"silver":"gold";
-    return `<div class="rbox"><div class="sl">${L.e} ${L.n} · ${lgd[k].length}</div><div class="sub" style="margin-top:4px">${L.d}</div>`+
-    (lgd[k].map(id=>{const c=lgClan(id);if(!c)return"";return `<div class="lurow">${cav(c)}<div style="min-width:0;flex:1"><div class="nm">${ctag(c)}${esc(c.name)}</div></div><button class="ghost" data-lgmv="${k}:${esc(id)}">To ${LG[o].n.split(" ")[0]}</button><button class="ghost danger" data-lgrm="${k}:${esc(id)}">×</button></div>`}).join("")||`<div class="sub" style="margin-top:8px">No clans yet.</div>`)+
+    return `<div class="rbox"><div class="sl">${L.n} · ${lgd[k].length}</div><div class="sub" style="margin-top:4px">${L.d}</div>`+
+    (lgd[k].map(id=>{const c=lgClan(id);if(!c)return"";const st=lgSt(lgd,id),I=(f,l)=>`<div><label>${l}</label><input type="number" data-lgst="${esc(String(id))}:${f}" value="${+st[f]||0}"></div>`;
+      return `<div class="lurow" style="flex-wrap:wrap">${cav(c)}<div style="min-width:0;flex:1"><div class="nm">${ctag(c)}${esc(c.name)}</div></div><button class="ghost" data-lgmv="${k}:${esc(id)}">To ${LG[o].n.split(" ")[0]}</button><button class="ghost danger" data-lgrm="${k}:${esc(id)}">×</button>
+      <div class="lgst">${I("lp","LP")}${I("rp","RP")}${I("gl","Last CW LP")}${I("gr","Last CW RP")}</div></div>`}).join("")||`<div class="sub" style="margin-top:8px">No clans yet.</div>`)+
     `<div class="cform" style="grid-template-columns:1fr auto;align-items:end;margin-top:12px"><div><select data-lgsel="${k}"><option value="">— Add a clan —</option>${free.map(c=>`<option value="${esc(c.id)}">[${esc(c.tag)}] ${esc(c.name)}</option>`).join("")}</select></div><button class="solid" data-lgadd="${k}">Add</button></div></div>`};
   box.innerHTML=`<div class="rbox cwtop"><div class="cwtabs"><button class="tab" data-act="tab" data-p="fix">Fixtures</button><button class="tab" data-act="tab" data-p="res">Results</button><button class="tab on" data-act="tab" data-p="lg">Leagues</button><span style="flex:1"></span><button class="solid" id="lgSave">Save leagues</button></div>
-    <div class="${cwBad?"err":"sub"}" style="margin-top:10px">${esc(cwMsg||"Put each clan in the Gold or Silver league. A clan can only be in one. Standings are worked out from saved results.")}</div></div>
+    <div class="${cwBad?"err":"sub"}" style="margin-top:10px">${esc(cwMsg||"LP and RP are set by hand and never change from results. Editing LP or RP fills the “Last CW” gain with the difference from the saved value; you can overwrite it.")}</div></div>
     <div class="lug">${col("gold")}${col("silver")}</div>`;
 }
 async function lgSave(){
-  const clean={gold:lgd.gold.filter(lgClan),silver:lgd.silver.filter(lgClan)};
+  const clean={gold:lgd.gold.filter(lgClan),silver:lgd.silver.filter(lgClan),stats:{}};
+  [...clean.gold,...clean.silver].forEach(id=>{const x=lgSt(lgd,id);clean.stats[String(id)]={lp:+x.lp||0,rp:+x.rp||0,gl:+x.gl||0,gr:+x.gr||0}});
   if(await cwSaveKey("cw_leagues",clean,"Leagues saved.")){cwLg=clean;lgd=JSON.parse(JSON.stringify(clean));logEvent("leagues saved","general",null,"",clean.gold.length+" gold · "+clean.silver.length+" silver")}
   renderCwPanel();
 }
@@ -2267,6 +2317,12 @@ document.addEventListener("click",e=>{
   else if(t.dataset.lgrm){const [k,id]=t.dataset.lgrm.split(":");lgd[k]=lgd[k].filter(i=>String(i)!==id)}
   else if(t.dataset.lgmv){const [k,id]=t.dataset.lgmv.split(":"),o=k==="gold"?"silver":"gold";lgd[k]=lgd[k].filter(i=>String(i)!==id);if(!lgd[o].includes(id))lgd[o].push(id)}
   cwMsg="";renderCwPanel();
+});
+document.addEventListener("input",e=>{
+  const t=e.target;if(!lgd||!t||!t.dataset||!t.dataset.lgst)return;
+  const [id,f]=t.dataset.lgst.split(":"),v=parseInt(t.value,10)||0;
+  lgd.stats=lgd.stats||{};const st=lgd.stats[id]=lgd.stats[id]||lgZero();st[f]=v;
+  if(f==="lp"||f==="rp"){const g=f==="lp"?"gl":"gr";st[g]=v-(lgSt(cwLg,id)[f]||0);const gi=document.querySelector(`[data-lgst="${id}:${g}"]`);if(gi)gi.value=st[g]}
 });
 function rsDuelView(m){
   const s=rScore(m),aw=s.a>s.b,bw=s.b>s.a;
