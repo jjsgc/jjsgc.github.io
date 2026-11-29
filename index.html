@@ -582,6 +582,9 @@ details.fxm summary{display:flex;align-items:center;gap:12px;cursor:pointer;list
 .rdb{margin:12px 0 0;padding:12px;background:rgba(255,255,255,.02);border:1px solid var(--line);border-radius:10px}
 .rdh{display:flex;align-items:center;gap:10px;margin-bottom:8px}.rdh b{font-size:12px;letter-spacing:.14em;text-transform:uppercase}.rdh .ghost{margin-left:auto}
 .rfrow{display:flex;align-items:center;gap:8px;margin:6px 0}.rfrow select{flex:1;min-width:0;margin:0;width:auto}.rfrow i{font-style:normal;color:var(--dim);font-size:11px}
+.rfrow input[type=number]{width:58px;flex:none;margin:0;text-align:center;padding:9px 6px}
+.cwrf.dl{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center}.cwrf.dl>span:last-child{text-align:right}
+.dsc{color:var(--dim);font-weight:800;white-space:nowrap}.dsc .cwwn{color:#fff}
 button.xs{padding:6px 10px;font-size:11px}.cwscr.xs{gap:10px}
 </style>
 </head>
@@ -659,7 +662,7 @@ button.xs{padding:6px 10px;font-size:11px}.cwscr.xs{gap:10px}
 <section class="view" id="v_clans" hidden style="margin-top:26px">
   <div><h2>Clans</h2><div class="sub">Ranked by placement. Click a clan to open it.</div></div>
   <div class="acts" id="myclans" style="margin:14px 0 0"></div>
-  <div class="cwbtns"><button class="cwb" data-cw="res"><b>Clan wars · Results</b><span>Scores and round-by-round</span></button><button class="cwb" data-cw="fix"><b>Clan wars · Fixtures</b><span>Matchups, times and line-ups</span></button></div>
+  <div class="cwbtns"><button class="cwb" data-cw="res"><b>Clan wars · Results</b><span>Scores and round-by-round</span></button><button class="cwb" data-cw="fix"><b>Clan wars · Fixtures</b><span>Matchups, times and line-ups</span></button><button class="cwb" data-cw="lg"><b>Clan wars · Leagues</b><span>Gold &amp; Silver standings</span></button></div>
   <div class="bar" style="margin-top:16px"><div class="sl" id="clcount" style="padding-bottom:12px"></div><input id="clq" placeholder="Search clans…" autocomplete="off" style="max-width:240px;margin-bottom:10px"></div>
   <div class="cols cl"><span>#</span><span>CLAN</span><span>MEMBERS</span></div>
   <div class="list simple" id="clans_list"></div>
@@ -1582,10 +1585,11 @@ function cwhEmbeds(kind,wk,line){
       return cwhFin(e,line);
     }
     const s=rScore(m),win=s.a>s.b?ca:s.b>s.a?cb:null;
-    const lines=(m.rounds||[]).map((r,i)=>{
+    const linesOld=(m.rounds||[]).map((r,i)=>{
       const f=(r.fights||[]).filter(x=>x.w).map(x=>"> **"+dEsc(pName(x.w==="A"?x.pa:x.pb))+"** → **"+dEsc(pName(x.w==="A"?x.pb:x.pa))+"**").join("\n");
       return "**Round "+(i+1)+"** · "+rCount(r,"A")+"–"+rCount(r,"B")+(f?"\n"+f:"");
     }).join("\n\n");
+    const lines=(m.duels&&m.duels.length)?m.duels.map(d=>"> **"+dEsc(pName(d.pa))+"** "+(+d.sa||0)+"–"+(+d.sb||0)+" **"+dEsc(pName(d.pb))+"**").join("\n"):linesOld;
     const e={color:CWH_WHITE,description:dTrunc("**"+cwhClan(m.a)+"**  "+s.a+" – "+s.b+"  **"+cwhClan(m.b)+"**\n\n"+(lines||"No fights yet."),4000),footer:{text:"Fights "+s.fa+" – "+s.fb+(win?" · Winner: "+win.name:s.a===s.b&&(s.a||s.b)?" · Draw":"")}};
     return cwhFin(e,line);
   });
@@ -1937,8 +1941,8 @@ async function saveHome(reset){
 let logText="",logAt=null,logErr="",editingLog=false;
 async function loadLog(){
   if(!sb)return;
-  const {data,error}=await sb.from("site_content").select("key,body,updated_at").in("key",["cw_results","cw_results2","cw_fixtures","cw_fixtures2","changelog","announcement","site_lock","site_whitelist","home_content","eval_days","broadcasts","warnings","hostbg_off"]);
-  if(error)logErr=error.message;else{logErr="";(data||[]).forEach(r=>{if(r.key==="changelog"){logText=r.body||"";logAt=r.updated_at}else if(r.key==="announcement"){annText=r.body||"";annAt=r.updated_at}else if(r.key==="eval_days"){let has=null;try{has=localStorage.getItem("jj_evdays")}catch(e){}if(has===null)evDays=r.body==="none"?0:(+r.body||30)}else if(r.key==="cw_results"){cwRes=r.body||""}else if(r.key==="cw_fixtures"){cwFix=r.body||""}else if(r.key==="cw_fixtures2"){cwFx=fxParse(r.body)}else if(r.key==="cw_results2"){cwRs=fxParse(r.body)}else if(r.key==="broadcasts"){try{bcList=JSON.parse(r.body||"[]");if(!Array.isArray(bcList))bcList=[]}catch(e){bcList=[]}}else if(r.key==="hostbg_off"){hbgCloud=String(r.body||"")}else if(r.key==="warnings"){try{warnMap=JSON.parse(r.body||"{}")||{}}catch(e){warnMap={}}}else if(r.key==="site_lock"){try{const o=JSON.parse(r.body||"{}");lockOn=!!o.on;lockMsg=String(o.msg||"")}catch(e){lockOn=false}}else if(r.key==="home_content"){try{homeSaved=JSON.parse(r.body||"{}")}catch(e){homeSaved={}}}else if(r.key==="site_whitelist"){try{const o=JSON.parse(r.body||"{}");wlOn=!!o.on;wlList=(Array.isArray(o.list)?o.list:[]).map(String)}catch(e){wlOn=false}}})}
+  const {data,error}=await sb.from("site_content").select("key,body,updated_at").in("key",["cw_results","cw_results2","cw_fixtures","cw_fixtures2","cw_leagues","changelog","announcement","site_lock","site_whitelist","home_content","eval_days","broadcasts","warnings","hostbg_off"]);
+  if(error)logErr=error.message;else{logErr="";(data||[]).forEach(r=>{if(r.key==="changelog"){logText=r.body||"";logAt=r.updated_at}else if(r.key==="announcement"){annText=r.body||"";annAt=r.updated_at}else if(r.key==="eval_days"){let has=null;try{has=localStorage.getItem("jj_evdays")}catch(e){}if(has===null)evDays=r.body==="none"?0:(+r.body||30)}else if(r.key==="cw_results"){cwRes=r.body||""}else if(r.key==="cw_fixtures"){cwFix=r.body||""}else if(r.key==="cw_fixtures2"){cwFx=fxParse(r.body)}else if(r.key==="cw_results2"){cwRs=fxParse(r.body)}else if(r.key==="cw_leagues"){cwLg=lgParse(r.body)}else if(r.key==="broadcasts"){try{bcList=JSON.parse(r.body||"[]");if(!Array.isArray(bcList))bcList=[]}catch(e){bcList=[]}}else if(r.key==="hostbg_off"){hbgCloud=String(r.body||"")}else if(r.key==="warnings"){try{warnMap=JSON.parse(r.body||"{}")||{}}catch(e){warnMap={}}}else if(r.key==="site_lock"){try{const o=JSON.parse(r.body||"{}");lockOn=!!o.on;lockMsg=String(o.msg||"")}catch(e){lockOn=false}}else if(r.key==="home_content"){try{homeSaved=JSON.parse(r.body||"{}")}catch(e){homeSaved={}}}else if(r.key==="site_whitelist"){try{const o=JSON.parse(r.body||"{}");wlOn=!!o.on;wlList=(Array.isArray(o.list)?o.list:[]).map(String)}catch(e){wlOn=false}}})}
   if(!error&&hbgCloud===null)hbgCloud="";renderHome();renderLog();try{hostBgSync()}catch(e){}try{bcSync();warnSync()}catch(e){console.warn(e)}if(pg==="host"&&hostTab==="warn")renderWarn();applyGate();if(pg==="host"&&hostTab==="home")renderHomeEditor();if(pg==="host"&&hostTab==="access"&&accDraft===null)renderAccess();
 }
 function renderLog(){
@@ -2191,7 +2195,7 @@ async function clanRpc(fn,args){
 }
 function reopenClan(){}
 /* ---- Clan wars (results + fixtures) and clan line-ups ---- */
-let cwRes="",cwFix="",cwFx={weeks:[]},cwRs={weeks:[]},fxd=null,rsd=null,cwTab="fix",selW={fix:0,res:0},cwView={k:"fix",w:0},cwMsg="",cwBad=false,LU={},luOk=true,luLoaded=false,luMsg="";
+let cwRes="",cwFix="",cwFx={weeks:[]},cwRs={weeks:[]},cwLg={gold:[],silver:[]},lgd=null,fxd=null,rsd=null,cwTab="fix",selW={fix:0,res:0},cwView={k:"fix",w:0},cwMsg="",cwBad=false,LU={},luOk=true,luLoaded=false,luMsg="";
 function fxParse(t){try{const o=JSON.parse(t||"{}");return{weeks:Array.isArray(o.weeks)?o.weeks:[]}}catch(e){return{weeks:[]}}}
 const uid8=()=>Math.random().toString(36).slice(2,9);
 const cwCards=t=>String(t||"").replace(/\r/g,"").split(/^\s*-{3,}\s*$/m).map(b=>b.split("\n").map(l=>l.trim())).map(a=>{while(a.length&&!a[0])a.shift();while(a.length&&!a[a.length-1])a.pop();return a}).filter(a=>a.length);
@@ -2203,13 +2207,74 @@ const fxWhen=iso=>{const d=new Date(iso);return isNaN(d)?"":d.toLocaleString([],
 const toLocalInput=iso=>{const d=new Date(iso);if(!iso||isNaN(d))return"";const p=n=>String(n).padStart(2,"0");return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`};
 const fxNames=ids=>(ids||[]).map(i=>pName(i)).join(", ")||"—";
 const rCount=(r,w)=>(r.fights||[]).filter(f=>f.w===w).length;
-const rScore=m=>{let a=0,b=0,fa=0,fb=0;(m.rounds||[]).forEach(r=>{const x=rCount(r,"A"),y=rCount(r,"B");fa+=x;fb+=y;if(x>y)a++;else if(y>x)b++});return{a,b,fa,fb}};
+const rScore=m=>{let a=0,b=0,fa=0,fb=0;if(m.duels&&m.duels.length){m.duels.forEach(d=>{const x=+d.sa||0,y=+d.sb||0;fa+=x;fb+=y;if(x>y)a++;else if(y>x)b++});return{a,b,fa,fb}}(m.rounds||[]).forEach(r=>{const x=rCount(r,"A"),y=rCount(r,"B");fa+=x;fb+=y;if(x>y)a++;else if(y>x)b++});return{a,b,fa,fb}};
 function fxMatchView(m){
   const side=(cid,mn,sb2)=>`<div><div class="cwr" style="margin-top:0">${esc(clName(cid))}</div><div class="cwl"><span class="lb">Main</span> ${esc(fxNames(mn))}</div><div class="cwl"><span class="lb">Sub</span> ${esc(fxNames(sb2))}</div></div>`;
   const has=(m.mainA||[]).length+(m.subA||[]).length+(m.mainB||[]).length+(m.subB||[]).length;
   return `<div class="vsw"><div class="vsc">${clSide(m.a)}<div class="vsm"><b>VS</b><span>${m.at?esc(fxWhen(m.at)):"Time TBD"}</span></div>${clSide(m.b,"r")}</div>${has?`<details class="vdt"><summary>Line-ups</summary><div class="fxl" style="margin:6px 0 0">${side(m.a,m.mainA,m.subA)}${side(m.b,m.mainB,m.subB)}</div></details>`:""}</div>`;
 }
+/* ---- Gold / Silver leagues ---- */
+const LG={gold:{n:"Gold League",e:"📀",d:"Established and highly skilled clans."},silver:{n:"Silver League",e:"💿",d:"Developing clans looking to reach a higher stage."}};
+function lgParse(t){try{const o=JSON.parse(t||"{}"),f=a=>Array.isArray(a)?a.map(String):[];return{gold:f(o.gold),silver:f(o.silver)}}catch(e){return{gold:[],silver:[]}}}
+const lgClan=id=>clans.find(c=>String(c.id)===String(id));
+function lgStand(ids){
+  const S={};ids.forEach(id=>{if(lgClan(id))S[String(id)]={id:String(id),p:0,w:0,l:0,lp:0,rp:0}});
+  cwRs.weeks.forEach(wk=>(wk.matches||[]).forEach(m=>{
+    const s=rScore(m);if(s.a===s.b)return;
+    const win=String(s.a>s.b?m.a:m.b),lose=String(s.a>s.b?m.b:m.a),d=Math.abs(s.a-s.b);
+    if(S[win]){S[win].p++;S[win].w++;S[win].lp+=3;S[win].rp+=d}
+    if(S[lose]){S[lose].p++;S[lose].l++;S[lose].rp-=d}
+  }));
+  return Object.values(S).sort((a,b)=>(b.lp-a.lp)||(b.rp-a.rp)||byName(lgClan(a.id),lgClan(b.id)));
+}
+function lgOpen(){
+  cwView={k:"lg",w:0};
+  const sg=n=>(n>0?"+":"")+n;
+  const tables=["gold","silver"].map(k=>{const L=LG[k],st=lgStand(cwLg[k]);
+    return `<div class="cwc"><h3>${L.e} ${L.n}</h3><div class="sub" style="margin:0 0 8px">${L.d}</div>${st.length?`<div class="fscroll"><table class="ftbl"><thead><tr><th class="n">#</th><th>Clan</th><th class="n">P</th><th class="n">W</th><th class="n">L</th><th class="n">LP</th><th class="n">RP</th></tr></thead><tbody>${st.map((r,i)=>{const c=lgClan(r.id);return `<tr><td class="n">${i+1}</td><td>${ctag(c)}${esc(c.name)}</td><td class="n">${r.p}</td><td class="n">${r.w}</td><td class="n">${r.l}</td><td class="n"><b>${r.lp}</b></td><td class="n">${sg(r.rp)}</td></tr>`}).join("")}</tbody></table></div>`:`<div class="sub">No clans in this league yet.</div>`}</div>`}).join("");
+  const rules=`<div class="cwc"><h3>How leagues work</h3>
+    <div class="cwl">Clans compete in monthly seasons inside two leagues: Gold (established, highly skilled clans) and Silver (developing clans).</div>
+    <div class="cwl">At the end of a season the best clans earn championships and promotion; the lowest may face relegation or removal.</div>
+    <div class="cwg"></div>
+    <div class="cwl"><span class="lb">Match</span> Each match is a set of FT5 duels between line-up members. The clan that wins more FT5s wins the war. No draws.</div>
+    <div class="cwl"><span class="lb">Squad</span> 5 players + up to 3 subs (8 max).</div>
+    <div class="cwl"><span class="lb">Points</span> Win = +3 League Points (LP), loss = 0. Round Points (RP) = FT5s won minus FT5s lost.</div>
+    <div class="cwl"><span class="lb">Rank</span> By LP first, then RP.</div></div>`;
+  openModal(`<div class="cwh"><h2>Clan wars · Leagues</h2><button class="ghost" data-cwx="1">Close</button></div><div class="cwbody">${rules}${tables}</div>${can("cw")?`<div class="acts" style="margin-top:14px"><button class="ghost" data-cwedit="1">Edit in panel</button></div>`:""}`);
+  $("#panel").style.width="min(760px,94vw)";$("#panel").style.maxWidth="760px";
+}
+function renderLgPanel(box){
+  if(!lgd)lgd=JSON.parse(JSON.stringify(cwLg));
+  const taken=new Set([...lgd.gold,...lgd.silver].map(String)),free=clans.filter(c=>!taken.has(String(c.id))).sort(byName);
+  const col=k=>{const L=LG[k],o=k==="gold"?"silver":"gold";
+    return `<div class="rbox"><div class="sl">${L.e} ${L.n} · ${lgd[k].length}</div><div class="sub" style="margin-top:4px">${L.d}</div>`+
+    (lgd[k].map(id=>{const c=lgClan(id);if(!c)return"";return `<div class="lurow">${cav(c)}<div style="min-width:0;flex:1"><div class="nm">${ctag(c)}${esc(c.name)}</div></div><button class="ghost" data-lgmv="${k}:${esc(id)}">To ${LG[o].n.split(" ")[0]}</button><button class="ghost danger" data-lgrm="${k}:${esc(id)}">×</button></div>`}).join("")||`<div class="sub" style="margin-top:8px">No clans yet.</div>`)+
+    `<div class="cform" style="grid-template-columns:1fr auto;align-items:end;margin-top:12px"><div><select data-lgsel="${k}"><option value="">— Add a clan —</option>${free.map(c=>`<option value="${esc(c.id)}">[${esc(c.tag)}] ${esc(c.name)}</option>`).join("")}</select></div><button class="solid" data-lgadd="${k}">Add</button></div></div>`};
+  box.innerHTML=`<div class="rbox cwtop"><div class="cwtabs"><button class="tab" data-act="tab" data-p="fix">Fixtures</button><button class="tab" data-act="tab" data-p="res">Results</button><button class="tab on" data-act="tab" data-p="lg">Leagues</button><span style="flex:1"></span><button class="solid" id="lgSave">Save leagues</button></div>
+    <div class="${cwBad?"err":"sub"}" style="margin-top:10px">${esc(cwMsg||"Put each clan in the Gold or Silver league. A clan can only be in one. Standings are worked out from saved results.")}</div></div>
+    <div class="lug">${col("gold")}${col("silver")}</div>`;
+}
+async function lgSave(){
+  const clean={gold:lgd.gold.filter(lgClan),silver:lgd.silver.filter(lgClan)};
+  if(await cwSaveKey("cw_leagues",clean,"Leagues saved.")){cwLg=clean;lgd=JSON.parse(JSON.stringify(clean));logEvent("leagues saved","general",null,"",clean.gold.length+" gold · "+clean.silver.length+" silver")}
+  renderCwPanel();
+}
+document.addEventListener("click",e=>{
+  const t=e.target.closest&&e.target.closest("[data-lgadd],[data-lgrm],[data-lgmv],#lgSave");if(!t||!lgd)return;
+  if(t.id==="lgSave")return lgSave();
+  const G=["gold","silver"];
+  if(t.dataset.lgadd){const k=t.dataset.lgadd,sel=document.querySelector(`[data-lgsel="${k}"]`),id=sel&&sel.value;if(!id)return;G.forEach(x=>lgd[x]=lgd[x].filter(i=>String(i)!==id));lgd[k].push(id)}
+  else if(t.dataset.lgrm){const [k,id]=t.dataset.lgrm.split(":");lgd[k]=lgd[k].filter(i=>String(i)!==id)}
+  else if(t.dataset.lgmv){const [k,id]=t.dataset.lgmv.split(":"),o=k==="gold"?"silver":"gold";lgd[k]=lgd[k].filter(i=>String(i)!==id);if(!lgd[o].includes(id))lgd[o].push(id)}
+  cwMsg="";renderCwPanel();
+});
+function rsDuelView(m){
+  const s=rScore(m),aw=s.a>s.b,bw=s.b>s.a;
+  const rows=m.duels.map(d=>{const x=+d.sa||0,y=+d.sb||0;return `<div class="cwrf dl"><span class="${x>y?"rwn":"rln"}">${esc(pName(d.pa))}</span><span class="dsc"><b class="${x>y?"cwwn":""}">${x}</b> – <b class="${y>x?"cwwn":""}">${y}</b></span><span class="${y>x?"rwn":"rln"}">${esc(pName(d.pb))}</span></div>`}).join("");
+  return `<div class="vsw"><div class="vsc ${aw?"wa":bw?"wb":""}">${clSide(m.a)}<div class="vsm"><div class="cwscr"><span class="${aw?"cwwn":""}">${s.a}</span><span class="${bw?"cwwn":""}">${s.b}</span></div><span class="sc2">FT5s won</span></div>${clSide(m.b,"r")}</div><details class="vdt" open><summary>FT5 line-ups <em>${m.duels.length}</em></summary>${rows}</details></div>`;
+}
 function rsMatchView(m){
+  if(m.duels&&m.duels.length)return rsDuelView(m);
   const s=rScore(m),aw=s.a>s.b,bw=s.b>s.a,R=m.rounds||[];
   const rounds=R.map((r,i)=>{
     const rows=(r.fights||[]).filter(f=>f.w).map(f=>`<div class="cwrf"><span class="rwn">${esc(pName(f.w==="A"?f.pa:f.pb))}</span><i>→</i><span class="rln">${esc(pName(f.w==="A"?f.pb:f.pa))}</span></div>`).join("");
@@ -2218,6 +2283,7 @@ function rsMatchView(m){
 }
 function cwFutureWeek(){const now=Date.now(),i=cwFx.weeks.findIndex(w=>(w.matches||[]).some(m=>m.at&&Date.parse(m.at)>now));return i>=0?i:Math.max(0,cwFx.weeks.length-1)}
 function cwOpen(kind,w){
+  if(kind==="lg")return lgOpen();
   const L=kind==="res"?cwRs:cwFx,n=L.weeks.length,wi=Math.min(w!==undefined?w:(kind==="res"?n-1:cwFutureWeek()),n-1);
   cwView={k:kind,w:Math.max(0,wi)};
   let body;
@@ -2233,6 +2299,7 @@ function renderCwPanel(){
   if(!luLoaded)luLoad();
   if(!fxd)fxd=JSON.parse(JSON.stringify(cwFx));
   if(!rsd)rsd=JSON.parse(JSON.stringify(cwRs));
+  if(cwTab==="lg")return renderLgPanel(box);
   const k=cwTab,L=k==="fix"?fxd:rsd;
   if(selW[k]>=L.weeks.length)selW[k]=Math.max(0,L.weeks.length-1);
   const wi=selW[k],wk=L.weeks[wi];
@@ -2248,7 +2315,11 @@ function renderCwPanel(){
     return `<div class="fxs"><div class="vss">${cav(c)}<div class="vsn">${esc(c.name)}</div></div><button class="ghost" data-act="use" data-p="${P}:${sd}">Use clan’s saved line-up</button>${list("main","Main line-up")}${list("sub","Sub line-up")}</div>`};
   const fcard=(mi)=>{const m=wk.matches[mi],P=wi+":"+mi;
     return `<div class="fxcard"><div class="fxhead"><span class="fxn">${String(mi+1).padStart(2,"0")}</span><select data-fxc="${P}:a">${copt(m.a)}</select><i>vs</i><select data-fxc="${P}:b">${copt(m.b)}</select><input type="datetime-local" data-at="${P}" value="${esc(toLocalInput(m.at))}" title="Match time (your local time)"><button class="ghost danger" data-act="delm" data-p="${P}">Delete</button></div><div class="lug">${sideEd(m,P,"A")}${sideEd(m,P,"B")}</div></div>`};
-  const rcard=(mi)=>{const m=wk.matches[mi],P=wi+":"+mi,s=rScore(m);
+  const dcard=(m,P,s,mi)=>{
+    const popt=(cid,sel)=>{const c=clanById(cid);return `<option value="">— Player —</option>`+(c?clanMembers(c).sort(byName):[]).map(p=>`<option value="${esc(p.id)}" ${p.id===sel?"selected":""}>${esc(p.name)}</option>`).join("")};
+    const ds=(m.duels||[]).map((d,di)=>{const D=P+":"+di;return `<div class="rfrow"><select data-dl="${D}:pa">${popt(m.a,d.pa)}</select><input type="number" min="0" max="5" data-dl="${D}:sa" value="${+d.sa||0}"><i>–</i><input type="number" min="0" max="5" data-dl="${D}:sb" value="${+d.sb||0}"><select data-dl="${D}:pb">${popt(m.b,d.pb)}</select><button class="ghost danger xs" data-act="rdeld" data-p="${D}">×</button></div>`}).join("");
+    return `<div class="fxcard"><div class="fxhead"><span class="fxn">${String(mi+1).padStart(2,"0")}</span><select data-rc="${P}:a">${copt(m.a)}</select><span class="cwscr xs"><span>${s.a}</span><span>${s.b}</span></span><select data-rc="${P}:b">${copt(m.b)}</select><button class="ghost danger" data-act="rdelm" data-p="${P}">Delete</button></div><div class="rdb"><div class="rdh"><b>FT5 line-ups</b></div><div class="sub" style="margin:0 0 8px">One row per FT5 between two members (score first to 5, e.g. 5–3). The clan that wins more FT5s wins the match.</div>${ds||`<div class="sub">No FT5s yet.</div>`}<button class="ghost xs" data-act="raddd" data-p="${P}" style="margin-top:6px">+ Add FT5</button></div></div>`};
+  const rcard=(mi)=>{const m=wk.matches[mi],P=wi+":"+mi,s=rScore(m);if(!(m.rounds&&m.rounds.length))return dcard(m,P,s,mi);
     const popt=(cid,sel)=>{const c=clanById(cid);return `<option value="">— Player —</option>`+(c?clanMembers(c).sort(byName):[]).map(p=>`<option value="${esc(p.id)}" ${p.id===sel?"selected":""}>${esc(p.name)}</option>`).join("")};
     const rounds=(m.rounds||[]).map((r,ri)=>{const Q=P+":"+ri;
       return `<div class="rdb"><div class="rdh"><b>Round ${ri+1}</b><span class="fxw sc2"><span>${rCount(r,"A")}</span><span>${rCount(r,"B")}</span></span><button class="ghost danger xs" data-act="rdelr" data-p="${Q}">Remove round</button></div>`+
@@ -2257,7 +2328,7 @@ function renderCwPanel(){
     return `<div class="fxcard"><div class="fxhead"><span class="fxn">${String(mi+1).padStart(2,"0")}</span><select data-rc="${P}:a">${copt(m.a)}</select><span class="cwscr xs"><span>${s.a}</span><span>${s.b}</span></span><select data-rc="${P}:b">${copt(m.b)}</select><button class="ghost danger" data-act="rdelm" data-p="${P}">Delete</button></div>${rounds}<div class="acts" style="margin-top:12px"><button class="ghost" data-act="raddr" data-p="${P}">+ Add round</button></div></div>`};
   const imp=k==="res"&&cwFx.weeks.length?`<div class="cform" style="grid-template-columns:1fr auto;align-items:end;margin-bottom:14px"><div><label>Start from a fixtures week</label><select data-sel="imp">${cwFx.weeks.map((w,i)=>`<option value="${i}">${esc(w.title||"Week "+(i+1))}</option>`).join("")}</select></div><button class="ghost" data-act="rimp" data-p="${wi}">Import matchups</button></div>`:"";
   const weekBody=wk?`<div class="rbox"><div class="fxwk"><input data-wt="${wi}" maxlength="60" value="${esc(wk.title)}" autocomplete="off"><button class="ghost danger" data-act="delw" data-p="${wi}">Delete week</button></div>${imp}${wk.matches.map((_,mi)=>k==="fix"?fcard(mi):rcard(mi)).join("")||`<div class="sub">No matches yet.</div>`}<div class="acts"><button class="solid" data-act="${k==="fix"?"addm":"raddm"}" data-p="${wi}">+ Add match</button></div></div>`:`<div class="empty">No weeks yet — click “+ Week”.</div>`;
-  box.innerHTML=`<div class="rbox cwtop"><div class="cwtabs"><button class="tab ${k==="fix"?"on":""}" data-act="tab" data-p="fix">Fixtures</button><button class="tab ${k==="res"?"on":""}" data-act="tab" data-p="res">Results</button><span style="flex:1"></span><button class="solid" data-act="save">Save ${k==="fix"?"fixtures":"results"}</button></div>
+  box.innerHTML=`<div class="rbox cwtop"><div class="cwtabs"><button class="tab ${k==="fix"?"on":""}" data-act="tab" data-p="fix">Fixtures</button><button class="tab ${k==="res"?"on":""}" data-act="tab" data-p="res">Results</button><button class="tab" data-act="tab" data-p="lg">Leagues</button><span style="flex:1"></span><button class="solid" data-act="save">Save ${k==="fix"?"fixtures":"results"}</button></div>
     <div class="cwtabs" style="margin:0">${L.weeks.map((w,i)=>`<button class="tab ${i===wi?"on":""}" data-act="selw" data-p="${i}">Week ${i+1}</button>`).join("")}<button class="ghost" data-act="addw">+ Week</button></div>
     <div class="${cwBad?"err":"sub"}" style="margin-top:10px">${esc(cwMsg||(k==="fix"?"Pick clans, set the time and choose each side’s main and sub line-up. Times show in each visitor’s own time zone.":"Add rounds and fights; tick “Won” on the winner. Scores are worked out for you."))}</div></div>${weekBody}`;
 }
@@ -2312,12 +2383,14 @@ document.addEventListener("click",e=>{
   const wi=+P[0],mi=+P[1],wk=L.weeks[wi],m=wk&&wk.matches[mi];
   if(act==="delw"){if(!wk||!confirm("Delete this week and everything in it?"))return;L.weeks.splice(wi,1)}
   else if(act==="addm"){if(!wk)return;wk.matches.push({id:uid8(),a:"",b:"",at:"",mainA:[],subA:[],mainB:[],subB:[]})}
-  else if(act==="raddm"){if(!wk)return;wk.matches.push({id:uid8(),a:"",b:"",rounds:[]})}
+  else if(act==="raddm"){if(!wk)return;wk.matches.push({id:uid8(),a:"",b:"",duels:[]})}
   else if(act==="delm"||act==="rdelm"){if(!m||!confirm("Delete this match?"))return;wk.matches.splice(mi,1)}
   else if(act==="add"&&m){const key=P[2],sd=key.slice(-1),sel=document.querySelector(`[data-sel="${wi}:${mi}:${key}"]`),id=sel&&sel.value;if(!id||(m["main"+sd]||[]).includes(id)||(m["sub"+sd]||[]).includes(id))return;(m[key]=m[key]||[]).push(id)}
   else if(act==="rm"&&m){m[P[2]]=(m[P[2]]||[]).filter(i=>i!==P[3])}
   else if(act==="use"&&m){const sd=P[2],c=clanById(sd==="A"?m.a:m.b);if(!c)return;const l=luGet(c);m["main"+sd]=l.main.slice();m["sub"+sd]=l.sub.slice()}
-  else if(act==="rimp"&&wk){const sel=document.querySelector('[data-sel="imp"]'),src=sel&&cwFx.weeks[+sel.value];if(!src)return;(src.matches||[]).forEach(x=>{if(!wk.matches.some(y=>y.a===x.a&&y.b===x.b))wk.matches.push({id:uid8(),a:x.a,b:x.b,rounds:[]})})}
+  else if(act==="rimp"&&wk){const sel=document.querySelector('[data-sel="imp"]'),src=sel&&cwFx.weeks[+sel.value];if(!src)return;(src.matches||[]).forEach(x=>{if(!wk.matches.some(y=>y.a===x.a&&y.b===x.b))wk.matches.push({id:uid8(),a:x.a,b:x.b,duels:[]})})}
+  else if(act==="raddd"&&m){(m.duels=m.duels||[]).push({id:uid8(),pa:"",pb:"",sa:0,sb:0})}
+  else if(act==="rdeld"&&m){m.duels.splice(+P[2],1)}
   else if(act==="raddr"&&m){(m.rounds=m.rounds||[]).push({id:uid8(),fights:[]})}
   else if(act==="rdelr"&&m){m.rounds.splice(+P[2],1)}
   else if(act==="raddf"&&m){m.rounds[+P[2]].fights.push({id:uid8(),pa:"",pb:"",w:""})}
@@ -2332,11 +2405,14 @@ document.addEventListener("change",e=>{
     const [wi,mi,s]=(t.dataset.fxc||t.dataset.rc).split(":"),L=t.dataset.fxc?fxd:rsd,m=L.weeks[+wi]&&L.weeks[+wi].matches[+mi];if(!m)return;
     m[s]=t.value;
     if(t.dataset.fxc){if(s==="a"){m.mainA=[];m.subA=[]}else{m.mainB=[];m.subB=[]}}
-    else(m.rounds||[]).forEach(r=>(r.fights||[]).forEach(f=>{if(s==="a")f.pa="";else f.pb=""}));
+    else{(m.rounds||[]).forEach(r=>(r.fights||[]).forEach(f=>{if(s==="a")f.pa="";else f.pb=""}));(m.duels||[]).forEach(d=>{if(s==="a")d.pa="";else d.pb=""})}
     t.blur();renderCwPanel();
   }else if(t.dataset.rf){
     const [wi,mi,ri,fi,key]=t.dataset.rf.split(":"),m=rsd.weeks[+wi]&&rsd.weeks[+wi].matches[+mi],f=m&&m.rounds[+ri]&&m.rounds[+ri].fights[+fi];
     if(f)f[key]=t.value;
+  }else if(t.dataset.dl){
+    const [wi,mi,di,key]=t.dataset.dl.split(":"),m=rsd.weeks[+wi]&&rsd.weeks[+wi].matches[+mi],d=m&&m.duels&&m.duels[+di];
+    if(d){if(key==="sa"||key==="sb")d[key]=Math.max(0,Math.min(5,parseInt(t.value,10)||0));else d[key]=t.value;t.blur();renderCwPanel()}
   }
 });
 document.addEventListener("input",e=>{
