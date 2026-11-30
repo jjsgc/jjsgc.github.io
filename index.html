@@ -1669,14 +1669,14 @@ function cwhTop(){return clans.filter(c=>c.place).sort((a,b)=>(a.place-b.place)|
 function cwhTopEmbeds(list,line){
   const rec=cwhRecords(),prev=cwhPrev();
   return list.map((c,i)=>{
-    const mem=clanMembers(c).sort((a,b)=>(b.id===c.owner)-(a.id===c.owner)||byName(a,b));
-    const names=mem.map(p=>dEsc(p.name)+(p.id===c.owner?" 👑":"")).join(" • ")||"No members";
+    const all=clanMembers(c),own=all.find(p=>p.id===c.owner)||null,rest=all.filter(p=>!own||p.id!==own.id).sort(cmSort);
+    const desc="**"+(own?dEsc(own.name):(rest.length?"No leader":"No members"))+"**"+(rest.length?"\n-# *"+rest.map(p=>dEsc(p.name)).join(" · ")+"*":"");
     const r=rec[c.id]||{w:0,l:0};
     let st="→ Stable";
     if(prev){const o=prev[c.id];if(o==null)st="🆕 New";else if(+c.place<o)st="▲ Up "+(o-c.place);else if(+c.place>o)st="▼ Down "+(c.place-o)}
-    const e={title:dTrunc((i+1)+" | "+dEsc(c.name),250),color:lgHex(c),description:dTrunc("**"+names+"**",4000),
+    const e={title:dTrunc((i+1)+" | "+dEsc(c.name),250),color:lgHex(c),description:dTrunc(desc,4000),
       fields:[{name:"Record",value:"`W: "+r.w+" | L: "+r.l+"`",inline:true},{name:"Status",value:"`"+st+"`",inline:true}]};
-    e.fields.push({name:"League",value:lgTier(c)==="gold"?"🥇 Gold League":lgTier(c)==="silver"?"🥈 Silver League":"No league",inline:true});
+    e.fields.push({name:"League",value:lgTier(c)==="gold"?"Gold League":lgTier(c)==="silver"?"Silver League":"No league",inline:true});
     const th=cwhThumb(c);if(th)e.thumbnail={url:th};
     return cwhFin(e,line);
   });
@@ -1689,7 +1689,7 @@ function cwhShowEmbeds(list,line){
     const e={title:dTrunc("["+dEsc(c.tag)+"] "+dEsc(c.name),250),color:(lgTier(c)?lgHex(c):0x2b2d31),
       fields:[{name:"Leader",value:own?dTrunc(dEsc(own.name),200):"—",inline:true},{name:"Members",value:String(n),inline:true}]};
     if(c.place)e.fields.push({name:"Placement",value:"#"+c.place,inline:true});
-    if(lgTier(c))e.fields.push({name:"League",value:lgTier(c)==="gold"?"🥇 Gold":"🥈 Silver",inline:true});
+    if(lgTier(c))e.fields.push({name:"League",value:lgTier(c)==="gold"?"Gold":"Silver",inline:true});
     if((c.descr||"").trim())e.description=dTrunc(dEsc(c.descr.trim()),1000);
     const th=cwhThumb(c);if(th)e.thumbnail={url:th};
     return cwhFin(e,line);
@@ -2561,7 +2561,7 @@ function renderClansList(){
   const R=clans.filter(c=>!c.place).sort((a,b)=>(clanMembers(b).length-clanMembers(a).length)||byName(a,b)).filter(f);
   $("#clcount").textContent=`${P.length+R.length} clan${P.length+R.length===1?"":"s"}`;
   const row=c=>{const own=c.owner?profiles.find(p=>p.id===c.owner):null;
-    return `<div class="lrow cl${lgTier(c)?" lg-"+lgTier(c):""}" data-clan="${esc(c.id)}"><span class="lrk${c.place?dg(c.place):""}">${c.place?esc(c.place):"—"}</span><div class="l">${cav(c)}<div style="min-width:0"><div class="nm">${ctag(c)}${esc(c.name)}${lgBadge(c)}</div><div class="pt">Leader: ${own?nmx(own,1):"—"}${c.descr?" · "+esc(c.descr):""}</div></div></div><span class="lrg">${clanMembers(c).length}</span></div>`};
+    return `<div class="lrow cl${lgTier(c)?" lg-"+lgTier(c):""}" data-clan="${esc(c.id)}"><span class="lrk${c.place?dg(c.place):""}">${c.place?esc(c.place):"—"}</span><div class="l">${cav(c)}<div style="min-width:0"><div class="nm">${ctag(c)}${esc(c.name)}</div><div class="pt">Leader: ${own?nmx(own,1):"—"}${c.descr?" · "+esc(c.descr):""}</div></div></div><span class="lrg">${clanMembers(c).length}</span></div>`};
   box.innerHTML=(P.length||R.length)?P.map(row).join("")+(P.length&&R.length?`<div class="sl" style="margin:20px 0 6px 8px">Not placed yet</div>`:"")+R.map(row).join(""):`<div class="empty">${q?"No clans found.":"No clans yet."}</div>`;
 }
 function renderClanPage(){
@@ -2591,7 +2591,7 @@ function renderClanPage(){
     +(canDecide(c)?`<button class="ghost" data-cmanage="1">${manageOpen?"Hide manage":"Manage clan"}</button>`:"")
     +(can("clans")?`<button class="ghost" data-cedit="${esc(c.id)}">Edit in panel</button>`:"");
   box.innerHTML=`<button class="ghost" data-go="${esc(clanBack||"board")}">← Back</button>
-  <div class="chead" style="display:flex;align-items:center;gap:16px;margin-top:12px">${cav(c,"big")}<h2 style="margin:0"><span style="color:${clanCol(c)};font-weight:800">[${esc(c.tag)}]</span> ${esc(c.name)}${lgBadge(c)}</h2></div>
+  <div class="chead" style="display:flex;align-items:center;gap:16px;margin-top:12px">${cav(c,"big")}<h2 style="margin:0"><span style="color:${clanCol(c)};font-weight:800">[${esc(c.tag)}]</span> ${esc(c.name)}</h2></div>
   ${c.descr?`<div class="cdesc">${esc(c.descr)}</div>`:""}
   <div class="sub" style="margin:6px 0 16px">Leader: ${own?nmx(own,1):"—"}</div>
   <div class="tiles"><div class="tile"><span>Clan placement</span><b>${c.place?"#"+c.place:"—"}</b><em>${c.place?"Set by the hosts":"Not placed yet"}</em></div>
