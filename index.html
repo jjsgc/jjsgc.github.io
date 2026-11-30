@@ -1501,8 +1501,13 @@ async function prCreate(){
   prBusy=false;
   if(r.error)return say(/admin_prepare|schema cache|could not find/i.test(r.error.message)?"Not set up yet — run prepared_profiles.sql in Supabase first.":"Couldn’t create it: "+(r.error.code==="23505"?"that Roblox username is already taken.":r.error.message),true);
   logEvent("pre-made profile created","general",r.data||null,nm,"discord "+did+" · "+rb+" · "+prF.rg);
+  var nameWarn="";
+  {let pid=(typeof r.data==="string"&&r.data)||"";
+   if(!pid){await loadProfiles();const q=profiles.find(x=>String(x.discord)===did);pid=q?q.id:""}
+   if(pid){const nr=await sb.rpc("jjx_set_name",{target:pid,nm});if(nr.error)nameWarn=" (couldn’t save the display name: "+nr.error.message+" — run display_names.sql in Supabase)"}
+   else nameWarn=" (couldn’t find the new profile to set its display name)"}
   Object.assign(prF,{did:"",nm:"",rb:""});
-  await loadProfiles();say(nm+" is ready — open them from the list to set grade, clan and board spot.");
+  await loadProfiles();say(nm+" is ready — open them from the list to set grade, clan and board spot."+nameWarn);
 }
 async function prDelete(id){
   const p=profiles.find(x=>x.id===id);if(!sb||!isOwner||!p)return;
@@ -2029,7 +2034,7 @@ function openOwn(){ranked();const p=profiles.find(x=>x.id===uid);return p?view(p
 function editor(p,isNew){
   const base=isNew||isOwner||(p.id===uid&&!p.banned),og=!isNew&&can("grades"),ob=!isNew&&can("ban"),orl=!isNew&&isOwner;
   const all=[...new Set([...Object.keys(roleDefs),...(p.roles||[])])];
-  return `${base&&!isNew?`<div class="sub" style="margin:0 0 10px">Display name is synced from Discord and can\u2019t be changed here.</div>`:""}${base&&!isNew?`<label>Profile picture</label><div class="avrow"><span id="avprev">${av(p)}</span><div class="avbtn"><button type="button" class="ghost" id="avpick">Change picture</button><button type="button" class="ghost" id="avreset">Use Discord picture</button></div><input type="file" id="avfile" accept="image/*" hidden></div><div class="sub" id="avmsg" style="margin-top:8px"></div>`:""}
+  return `${base&&!isNew?((isOwner||can("roblox"))?`<label>Display name</label><input id="f_nm" maxlength="40" value="${esc(p.name)}" autocomplete="off"><div class="sub" style="margin:6px 0 10px">Players who log in with Discord get their Discord name back on their next sign-in.</div>`:`<div class="sub" style="margin:0 0 10px">Display name is synced from Discord and can\u2019t be changed here.</div>`):""}${base&&!isNew?`<label>Profile picture</label><div class="avrow"><span id="avprev">${av(p)}</span><div class="avbtn"><button type="button" class="ghost" id="avpick">Change picture</button><button type="button" class="ghost" id="avreset">Use Discord picture</button></div><input type="file" id="avfile" accept="image/*" hidden></div><div class="sub" id="avmsg" style="margin-top:8px"></div>`:""}
   ${base?`<label>Roblox account</label><input id="f_rb" maxlength="20" value="${esc(p.roblox)}" placeholder="Your Roblox username">${isNew||p.id===uid?linkHtml()+(isNew?"":`<div class="sub" style="margin-top:8px">You can change your Roblox account any time — press Save afterwards. Hosts can see changes in the activity log.</div>`):""}
   <label>Region</label><select id="f_r">${isNew?`<option value="" disabled selected>Choose a region</option>`:""}${Object.entries(REG).map(([k,v])=>`<option value="${k}" ${k===p.region?"selected":""}>${k} · ${v}</option>`).join("")}${!isNew&&(isOwner||can("grades"))?`<option value="None" ${p.region==="None"?"selected":""}>None</option>`:""}</select>`:""}
   ${og?`<label>Grade</label><select id="f_g">${Object.entries(GRADES).map(([k,v])=>`<option value="${k}" ${k===(p.grade||"G1")?"selected":""}>${v}</option>`).join("")}<option value="None" ${p.grade==="None"?"selected":""}>None</option></select>
@@ -2095,6 +2100,7 @@ async function save(){
       if(has("f_g")){r=await sb.rpc("role_update",{target:editId,g,s:sg,ss,rk});if(r.error)throw r.error}
       if(has("f_b")){r=await sb.rpc("role_ban",{target:editId,bn:$("#f_b").checked,br:v("f_br")});if(r.error)throw r.error}
     }
+    if(has("f_nm")&&old){const nn=v("f_nm").slice(0,40);if(nn&&nn!==old.name){r=await sb.rpc("jjx_set_name",{target:editId,nm:nn});if(r.error){r.error.message+=" (run display_names.sql in Supabase first)";throw r.error}logEvent("profile name changed","general",editId,nn,old.name+" → "+nn)}}
     const wasR=old?onB(old):false,oRank=old?old.rank:null,oGl=old?gl(old):"";
     const nb=has("f_b")?$("#f_b").checked:null,brv=has("f_br")?v("f_br"):"";
     const nrl=(isOwner&&has("f_g"))?[...document.querySelectorAll("#panel .rchip.on")].map(x=>x.dataset.role):null;
@@ -2540,7 +2546,7 @@ function renderClansList(){
   const R=clans.filter(c=>!c.place).sort((a,b)=>(clanMembers(b).length-clanMembers(a).length)||byName(a,b)).filter(f);
   $("#clcount").textContent=`${P.length+R.length} clan${P.length+R.length===1?"":"s"}`;
   const row=c=>{const own=c.owner?profiles.find(p=>p.id===c.owner):null;
-    return `<div class="lrow cl" data-clan="${esc(c.id)}"><span class="lrk${c.place?dg(c.place):""}"${c.place?` style="${rkStyle(+c.place)}"`:""}>${c.place?esc(c.place):"—"}</span><div class="l">${cav(c)}<div style="min-width:0"><div class="nm">${ctag(c)}${esc(c.name)}</div><div class="pt">Leader: ${own?nmx(own,1):"—"}${c.descr?" · "+esc(c.descr):""}</div></div></div><span class="lrg">${clanMembers(c).length}</span></div>`};
+    return `<div class="lrow cl" data-clan="${esc(c.id)}"><span class="lrk${c.place?dg(c.place):""}">${c.place?esc(c.place):"—"}</span><div class="l">${cav(c)}<div style="min-width:0"><div class="nm">${ctag(c)}${esc(c.name)}</div><div class="pt">Leader: ${own?nmx(own,1):"—"}${c.descr?" · "+esc(c.descr):""}</div></div></div><span class="lrg">${clanMembers(c).length}</span></div>`};
   box.innerHTML=(P.length||R.length)?P.map(row).join("")+(P.length&&R.length?`<div class="sl" style="margin:20px 0 6px 8px">Not placed yet</div>`:"")+R.map(row).join(""):`<div class="empty">${q?"No clans found.":"No clans yet."}</div>`;
 }
 function renderClanPage(){
