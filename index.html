@@ -757,6 +757,7 @@ const cmSort=(a,b)=>(a.banned-b.banned)||(onB(b)-onB(a))||(onB(a)&&onB(b)?a.rank
 const memSort=c=>(a,b)=>((c.owner===b.id)-(c.owner===a.id))||cmSort(a,b);
 const appsFor=c=>clanApps.filter(a=>a.clan_id===c.id);
 const canDecide=c=>!!uid&&(can("clans")||c.owner===uid);
+const canPic=c=>canDecide(c)||(!!uid&&can("cw"));
 const myApps=()=>clanApps.filter(a=>a.user_id===uid);
 const byName=(a,b)=>String(a.name).localeCompare(String(b.name));
 let clanBack="board",cavMsg="";
@@ -1030,9 +1031,9 @@ function render(){try{hostCheck()}catch(e){}
   const myC=uid&&clansOk?mainClan(uid):null,myO=uid&&clansOk?otherClan(uid):null,dn=[myC,myO].filter(c=>c&&canDecide(c)).reduce((n,c)=>n+appsFor(c).length,0);$("#nav").innerHTML=[["board","Leaderboard"],["players","Players"],["clans","Clans"]].concat(staff()?[["host","Panel"]]:[]).map(([k,v])=>`<button class="tab ${k===pg||(k==="clans"&&pg==="clan")?"on":""}" data-go="${k}">${v}${k==="clans"&&dn?`<small>${dn}</small>`:""}</button>`).join("");
   const src=board;
   $("#tabs").innerHTML=["ALL","NA","EU","AS"].map(r=>`<button class="tab ${r===filter?"on":""}" data-r="${r}">${r==="ALL"?"Overall":r}<small>${src.filter(p=>r==="ALL"||p.region===r).length}</small></button>`).join("");
-  const base=src.filter(inR),shown=filter==="ALL"?base:base.slice(0,10),place=new Map(shown.map((p,k)=>[p.id,k+1]));
+  const base=src.filter(inR),shown=filter==="ALL"?base:base.slice(0,20),place=new Map(shown.map((p,k)=>[p.id,k+1]));
   const list=shown.filter(p=>!t||(p.name+" "+p.roblox).toLowerCase().includes(t));
-  $("#head").textContent=t?`${list.length} result${list.length===1?"":"s"} for “${$("#q").value.trim()}”`:(filter!=="ALL"&&base.length>10?`Top 10 of ${base.length} in ${REG[filter]}`:"");
+  $("#head").textContent=t?`${list.length} result${list.length===1?"":"s"} for “${$("#q").value.trim()}”`:(filter!=="ALL"&&base.length>20?`Top 20 of ${base.length} in ${REG[filter]}`:"");
   $("#list").innerHTML=list.length?list.map((p,k)=>row(p,k,place.get(p.id))).join(""):`<div class="empty">${t?"No players found.":"No competitive players yet."}</div>`;
   renderLbTools(board);
   if(pg==="host"){
@@ -1518,7 +1519,7 @@ document.addEventListener("click",e=>{const t=e.target;if(!t.closest)return;
 /* ---- tools tab ---- */
 async function makeBoardImage(region){
   try{await document.fonts.load('72px "Pirata One"');await document.fonts.load('800 28px Archivo')}catch(e){}
-  const b=ranked().filter(p=>region==="ALL"||p.region===region).slice(0,10);
+  const b=ranked().filter(p=>region==="ALL"||p.region===region).slice(0,20);
   const W=1080,RH=86,top=210,H=top+Math.max(1,b.length)*RH+110,c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");
   const bg=x.createLinearGradient(0,0,0,H);bg.addColorStop(0,"#0c0c14");bg.addColorStop(1,"#050507");x.fillStyle=bg;x.fillRect(0,0,W,H);
   const g2=x.createRadialGradient(W/2,0,0,W/2,0,720);g2.addColorStop(0,"rgba(160,140,255,.08)");g2.addColorStop(1,"rgba(160,140,255,0)");x.fillStyle=g2;x.fillRect(0,0,W,H);
@@ -1564,7 +1565,7 @@ async function embAvatars(list){
   return p=>{const k=RB[rbKey(p.roblox)]||{};return map[k.id]||(/^https:\/\//.test(k.u||"")?k.u:"")||(/^https:\/\//.test(p.avatar||"")?p.avatar:"")};
 }
 async function buildEmbeds(region,useLine){
-  const b=ranked().filter(p=>region==="ALL"||p.region===region).slice(0,10),av=await embAvatars(b);
+  const b=ranked().filter(p=>region==="ALL"||p.region===region).slice(0,20),av=await embAvatars(b);
   return b.map((p,i)=>{
     const cls=[mainClan(p.id),otherClan(p.id)].filter((c,k,ar)=>c&&!isS3(c)&&ar.findIndex(x=>x&&x.id===c.id)===k);
     const clan=cls.length?cls.map(c=>"["+dEsc(c.tag)+"] "+dEsc(c.name)).join("  ·  "):"No Clan";
@@ -1591,16 +1592,7 @@ async function embSendOne(c,i){
     const gif=await embLineGet();
     const embeds=await buildEmbeds(c.r,!!gif);
     if(!embeds.length){embMsg[i]="No players to send.";return false}
-    const payload={username:"Leaderboards",embeds,allowed_mentions:{parse:[]}};
-    let r;
-    if(gif){
-      payload.attachments=[{id:0,filename:EMB_LINE}];
-      const fd=new FormData();fd.append("payload_json",JSON.stringify(payload));fd.append("files[0]",gif,EMB_LINE);
-      r=await fetch(c.u+"?wait=true",{method:"POST",body:fd});
-    }else{
-      r=await fetch(c.u+"?wait=true",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
-    }
-    if(!r.ok){let d="";try{d=(await r.json()).message||""}catch(e){}throw new Error(r.status+(d?" "+d:""))}
+    await cwhPostEmbeds(c.u,embeds,"","Leaderboards");
     embMsg[i]="Sent ✓";logEvent("sent leaderboard embed","general",null,"",c.n+" · "+c.r);return true;
   }catch(e){embMsg[i]="Couldn’t send: "+e.message;return false}
 }
@@ -1791,7 +1783,7 @@ function renderTools(board){
   </div>
   <div class="col">
     <div class="rbox"><div class="sl">Send to Discord (embeds)</div>
-      <div class="sub">One webhook per region (NA, EU, AS). Each posts that region’s top 10 under its own title, one embed per player. URLs are saved only in this browser.</div>
+      <div class="sub">One webhook per region (NA, EU, AS). Each posts that region’s top 20 under its own title, one embed per player. URLs are saved only in this browser.</div>
       ${embLoad().map((c,i)=>`<div style="margin-top:14px"><div class="sl" style="margin:0 0 6px">${esc(REG[c.r])} (${c.r})</div>
       <div class="trow"><input id="embU${i}" type="password" autocomplete="off" placeholder="https://discord.com/api/webhooks/…" value="${esc(c.u)}" style="flex:1;min-width:0;background:#000;border:1px solid var(--line);color:var(--fg);padding:11px 14px;font:400 14px var(--sans);border-radius:8px;outline:none"><button data-emb="${i}" ${can("export")&&!embBusy?"":"disabled"}>Send</button></div>
       <div class="sub" style="margin:4px 0 0">${esc(embMsg[i])}</div></div>`).join("")}
@@ -1804,7 +1796,7 @@ function renderTools(board){
         return row("fix","Sends the next upcoming week.")+row("res","Sends the latest week.")+row("top","Top 10 placed clans with record and status (up or down since the last post).")+row("show","Posts every registered clan: picture, name, description, leader and member count.")+`<label class="trow" style="margin-top:14px;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="cwAuto" ${h.auto?"checked":""}><span class="sub" style="margin:0">Post fixtures and results automatically when saved (changed weeks only)</span></label><div class="trow" style="margin-top:10px"><button id="cwhSave">Save</button></div>`})()}
     </div>
     <div class="rbox"><div class="sl">Copy for Discord</div>
-      <div class="sub">Top 25 overall, top 10 per region, as formatted text.</div>
+      <div class="sub">Top 25 overall, top 20 per region, as formatted text.</div>
       <div class="trow">${["ALL","NA","EU","AS"].map(r=>`<button data-cb="${r}" ${ex?"":"disabled"}>${r==="ALL"?"Overall":r}</button>`).join("")}</div>
     </div>
     <div class="rbox"><div class="sl">System check</div><div style="margin-top:8px">${chk}</div><div class="trow"><button class="ghost" id="rbRetry">Retry Roblox avatars</button></div></div>
@@ -1830,7 +1822,7 @@ function cmdRun(n){const i=cmdItems[n];if(!i)return;closeCmd();i.f()}
 function copyBoard(btn,reg){
   if(!can("export"))return;ranked();
   const b=ranked().filter(p=>!reg||reg==="ALL"||p.region===reg),lines=["**JJSGC Leaderboard"+(reg&&reg!=="ALL"?" · "+REG[reg]:"")+"** — "+new Date().toLocaleDateString([],{dateStyle:"long"})];
-  const lim=(!reg||reg==="ALL")?25:10;
+  const lim=(!reg||reg==="ALL")?25:20;
   b.slice(0,lim).forEach((p,k)=>lines.push(`${k+1}. ${p.name} — ${gl(p)} (${p.region})`));
   if(b.length>lim)lines.push(`…and ${b.length-lim} more on the site`);
   const txt=lines.join("\n"),done=()=>{const o=btn.textContent;btn.textContent="Copied!";setTimeout(()=>btn.textContent=o,1600)};
@@ -1914,7 +1906,7 @@ const HOME_DEF={
     {t:"Evaluation & regrade",b:"You must be **evaluated every grade reset** to stay on the leaderboard.",c:""},
     {t:"Something off?",b:"If anything is wrong (grade, name, region), **message the hosts** on Discord.",c:""}],
   clanTitle:"Clans",
-  clanBody:"**How to join** \u2014 Open a clan\u2019s page (click the clan tag next to any member\u2019s name) and press **Apply to join**. The clan owner or a host accepts or declines your application. You can only be in one clan at a time, and some clans don\u2019t take applications.\n\n**How it\u2019s displayed** \u2014 Clan members get their clan tag in bold, in the clan\u2019s colour, in front of their name, like [TAG] Name. Every clan has its own page with its members, its strongest player and its placement.\n\n**Top clans** \u2014 Clans are also part of the general competitive scene: the hosts rank the top clans, and a clan\u2019s placement shows on its page.",
+  clanBody:"**How to join** \u2014 Open a clan\u2019s page (click the clan tag next to any member\u2019s name) and press **Join clan**. You can join and leave on your own, with no approval and no grade needed. You can only be in one clan at a time, and some clans are closed.\n\n**How it\u2019s displayed** \u2014 Clan members get their clan tag in bold, in the clan\u2019s colour, in front of their name, like [TAG] Name. Every clan has its own page with its members, its strongest player and its placement.\n\n**Top clans** \u2014 Clans are also part of the general competitive scene: the hosts rank the top clans, and a clan\u2019s placement shows on its page.",
   discord:"",
   credit:"Yes, this side was in fact been build foundationally by me, but ai had to carry the rest :sob:"
 };
@@ -2186,7 +2178,7 @@ async function resetAvatar(){
 document.addEventListener("change",e=>{if(e.target&&e.target.id==="avfile"){const f=e.target.files[0];e.target.value="";setAvatar(f)}});
 async function setClanAvatar(file){
   const c=clanById(openClanId),say=m=>{cavMsg=m;renderClanPage()};
-  if(!sb||!uid||!c||!canDecide(c))return say("You can’t change this clan’s picture.");
+  if(!sb||!uid||!c||!canPic(c))return say("You can’t change this clan’s picture.");
   if(!file||!/^image\//.test(file.type))return say("Choose an image file.");
   if(file.size>8*1024*1024)return say("That image is over 8 MB.");
   say("Uploading…");
@@ -2206,7 +2198,7 @@ async function setClanAvatar(file){
   }catch(e){cavMsg="Couldn’t update the picture: "+(e.message||"failed")+" (has clan_avatars.sql been run in Supabase?)";renderClanPage()}
 }
 async function resetClanAvatar(){
-  const c=clanById(openClanId);if(!sb||!uid||!c||!canDecide(c))return;
+  const c=clanById(openClanId);if(!sb||!uid||!c||!canPic(c))return;
   const r=await sb.rpc("set_clan_avatar",{cid:String(c.id),url:null});
   if(r.error){cavMsg="Couldn’t remove it: "+r.error.message;return renderClanPage()}
   sb.storage.from("clan_avatars").remove([c.id+"/pfp"]);
@@ -2566,15 +2558,15 @@ function renderClanPage(){
   const arow=a=>{const p=profiles.find(x=>x.id===a.user_id);return `<div class="cmrow" data-id="${esc(a.user_id)}">${p?av(p):""}<div style="min-width:0;flex:1"><div class="nm">${p?nmx(p,1):"Unknown player"}</div><div class="pt">${p?esc(gl(p)):""}</div></div><button class="solid" data-cacc="${esc(a.id)}">Accept</button><button class="ghost" data-cdec="${esc(a.id)}">Decline</button></div>`};
   let note="";
   if(isS3(c)&&!mine)note="rich";
-  else if(!uid)note="Sign in with Discord to apply.";
+  else if(!uid)note="Sign in with Discord to join.";
   else if(!mine&&pend)note="Your application is waiting for the owner or a host.";
   else if(!mine&&!sideMine&&inClan&&!canSide)note=s3m&&sideMem[uid]?"You already have a second clan.":"You’re already in a clan.";
-  else if(!mine&&c.closed)note="This clan isn’t accepting applications.";
-  else if(!mine&&(!meP||meP.banned))note="Finish registering on the site to apply.";
+  else if(!mine&&c.closed)note="This clan is closed to new members.";
+  else if(!mine&&(!meP||meP.banned))note="Finish registering on the site to join.";
   const btns=(uid&&mine&&c.owner!==uid?`<button class="ghost danger" data-cleave="1">Leave clan</button>`:"")
     +(uid&&sideMine&&c.owner!==uid?`<button class="ghost danger" data-sleave="1">Leave clan</button>`:"")
     +(uid&&!mine&&pend?`<button class="ghost" data-ccancel="${esc(c.id)}">Cancel application</button>`:"")
-    +(uid&&!mine&&!sideMine&&!pend&&!c.closed&&(!inClan||canSide)&&!isS3(c)&&meP&&!meP.banned?`<button class="solid" data-capply="${esc(c.id)}">Apply to join</button>`:"")
+    +(uid&&!mine&&!sideMine&&!pend&&!c.closed&&(!inClan||canSide)&&!isS3(c)&&meP&&!meP.banned?`<button class="solid" data-cjoin="${esc(c.id)}">Join clan</button>`:"")
     +(canDecide(c)?`<button class="ghost" data-cmanage="1">${manageOpen?"Hide manage":"Manage clan"}</button>`:"")
     +(can("clans")?`<button class="ghost" data-cedit="${esc(c.id)}">Edit in panel</button>`:"");
   box.innerHTML=`<button class="ghost" data-go="${esc(clanBack||"board")}">← Back</button>
@@ -2595,6 +2587,7 @@ function renderClanPage(){
     <div class="cwide"><label>Description</label><input data-ce="descr" maxlength="160" value="${esc(cedraft.descr)}" autocomplete="off"></div></div>
     <div class="acts"><button class="solid" data-cesave="${esc(c.id)}">Save changes</button></div>
     <div class="cform" style="grid-template-columns:1fr auto;align-items:end;margin-top:18px"><div><label>Add a member</label><select data-ce="pick"><option value="">— Pick a player —</option>${profiles.filter(p=>!clanMem[p.id]&&!p.banned).sort(byName).map(p=>`<option value="${esc(p.id)}" ${p.id===cedraft.pick?"selected":""}>${esc(p.name)} (@${esc(p.roblox)})</option>`).join("")}</select></div><button class="solid" data-ceadd="${esc(c.id)}">Add</button></div></div>`:""}
+  ${canPic(c)&&!canDecide(c)?`<div class="rbox" style="margin-top:22px"><div class="sl">Clan picture</div><div class="avrow" style="margin-top:12px">${cav(c,"big")}<div class="avbtn"><button type="button" class="ghost" data-cavpick="1">Change clan picture</button>${c.avatar?`<button type="button" class="ghost" data-cavreset="1">Remove picture</button>`:""}</div><input type="file" id="cavfile" accept="image/*" hidden></div><div class="sub" style="margin-top:8px">${esc(cavMsg)}</div></div>`:""}
   ${luHtml(c,m)}
   ${apps.length?`<div class="sl" style="margin:26px 0 6px">Applications · ${apps.length}</div>${apps.map(arow).join("")}`:""}
   <div class="sl" style="margin:26px 0 6px">Members · ${m.length}</div>
@@ -2616,7 +2609,7 @@ function renderClansPanel(){
       <div><label>Colour</label><input type="color" class="rcol" data-cf="color" value="${esc(clanCol({color:d.color}))}"></div>
       <div><label>Placement (optional)</label><input type="number" min="1" max="999" data-cf="place" value="${esc(d.place)}" placeholder="#" autocomplete="off"></div>
       <div class="cwide"><label>Description</label><input data-cf="descr" maxlength="160" value="${esc(d.descr)}" placeholder="Short line about the clan" autocomplete="off"></div>
-      <div class="cwide"><label style="display:flex;gap:8px;align-items:center;text-transform:none;letter-spacing:0;font-size:13px;color:#cfcfd6"><input type="checkbox" data-cf="closed" ${d.closed?"checked":""} style="width:auto"> Closed to applications (players can’t apply)</label></div>
+      <div class="cwide"><label style="display:flex;gap:8px;align-items:center;text-transform:none;letter-spacing:0;font-size:13px;color:#cfcfd6"><input type="checkbox" data-cf="closed" ${d.closed?"checked":""} style="width:auto"> Closed (players can’t join)</label></div>
       <div class="cwide"><label>Owner (receives applications)</label><select data-cf="owner">${popt(d.owner,"— No owner —")}</select></div>
     </div>
     <div class="acts"><button class="solid" id="cSave">${d.id?"Save changes":"Create clan"}</button>${d.id?`<button class="ghost" id="cCancel">Cancel</button>`:""}</div>
@@ -2742,7 +2735,7 @@ document.addEventListener("click",async e=>{
   if(t.closest("[data-cmanage]")){manageOpen=!manageOpen;return render()}
   if(t.closest("[data-cavpick]")){const f=$("#cavfile");if(f)f.click();return}
   if(t.closest("[data-cavreset]"))return resetClanAvatar();
-  const cap=t.closest("[data-capply]");if(cap){await clanRpc(clanMem[uid]?"side_apply":"clan_apply",{cid:cap.dataset.capply});return}
+  const cj=t.closest("[data-cjoin]");if(cj){const cn=clanById(cj.dataset.cjoin);if(await clanRpc(clanMem[uid]?"side_join":"clan_join",{cid:String(cj.dataset.cjoin)}))logEvent("clan joined","general",uid,(me&&me.name)||"",cn?cn.name:"");return}
   const ces=t.closest("[data-cesave]");
   if(ces){const d=cedraft,cn=clanById(ces.dataset.cesave);if(!cn||!canDecide(cn))return;
     if(await clanRpc("clan_edit",{cid:cn.id,nm:(d.name||"").trim(),tg:(d.tag||"").trim().toUpperCase(),col:d.color,ds:(d.descr||"").trim()})){logEvent("clan edited","general",null,d.name,"["+(d.tag||"").toUpperCase()+"]");cedraft={id:"",name:"",tag:"",color:CLAN_C,descr:"",pick:""};render()}return}
