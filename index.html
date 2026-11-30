@@ -708,6 +708,7 @@ button.xs{padding:6px 10px;font-size:11px}.cwscr.xs{gap:10px}
   <div id="hp_snipe" hidden><div id="snbox"></div></div>
   <div id="hp_tools" hidden><div id="tbox"></div></div>
   <div id="hp_access" hidden><div id="abox"></div></div>
+  <div id="hp_prep" hidden><div id="pbox"></div></div>
   <div id="hp_order" hidden><div id="ordbox"></div></div>
   <div id="hp_fights" hidden><div id="fbox"></div></div>
   <div id="hp_track" hidden><div id="trbox"></div></div>
@@ -782,7 +783,7 @@ const roleIdx=r=>{const k=String(r).toLowerCase().replace(/^hosts$/,"host"),L=ro
 const plur=s=>/s$/i.test(s)?s:s+"s";
 const roleRank=p=>{let m=isHost(p)?0:99;(p.roles||[]).forEach(r=>{m=Math.min(m,roleIdx(r))});return m};
 const roleGroup=p=>{const k=roleRank(p);if(k>=99)return"Players";const L=roleList();if(k<L.length)return plur(L[k]);const r=(p.roles||[]).find(x=>roleIdx(x)===k);return r?plur(r):"Staff"};
-const tags=p=>(p.banned?'<span class="host bn">Banned</span>':"")+(isHost(p)?'<span class="host hostflash">Host</span>':"")+p.roles.filter(r=>!/^hosts?$/i.test(r)).sort((x,y)=>roleIdx(x)-roleIdx(y)).map(badge).join("");
+const tags=p=>(prepRows.some(r=>r.user_id===p.id)?'<span class="host">Not joined yet</span>':"")+(p.banned?'<span class="host bn">Banned</span>':"")+(isHost(p)?'<span class="host hostflash">Host</span>':"")+p.roles.filter(r=>!/^hosts?$/i.test(r)).sort((x,y)=>roleIdx(x)-roleIdx(y)).map(badge).join("");
 /* rank badge: #1 yellow, #2 white, fading to pure black at #20+ */
 const rkStyle=r=>{
   if(r===1)return"background:linear-gradient(120deg,#ffe45c,#f2b800);color:#2a1d00";
@@ -1097,7 +1098,7 @@ const hSort=(a,b)=>{const m=$("#hsort").value;
 const fmt=t=>new Date(t).toLocaleString([],{dateStyle:"medium",timeStyle:"short"});
 /* tab = [key, label, visible?, group]  group "n" = normal perms (role permissions), "h" = host perms (hosts only) */
 const HT=[["over","Overview",()=>true,"n"],["players","Players",()=>true,"n"],["order","Order",()=>can("reorder"),"n"],["tools","Tools",()=>true,"n"],["clans","Clans",()=>can("clans"),"n"],["cw","Clan wars",()=>can("cw"),"n"],["logs","Activity log",()=>can("logs"),"n"],["place","Placements",()=>can("placements"),"n"],["fights","Fight notes",()=>can("fights"),"n"],["track","User tracking",()=>can("track"),"n"],["warn","Warnings",()=>can("warn"),"n"],
-["access","Access",()=>isOwner,"h"],["roles","Roles",()=>isOwner,"h"],["home","Home page",()=>isOwner,"h"],["export","Export",()=>isOwner,"h"],["snipe","Snipe Panel",()=>isOwner&&snipeOk&&snipeOpen,"h"]];
+["prep","Pre-made profiles",()=>isOwner,"h"],["access","Access",()=>isOwner,"h"],["roles","Roles",()=>isOwner,"h"],["home","Home page",()=>isOwner,"h"],["export","Export",()=>isOwner,"h"],["snipe","Snipe Panel",()=>isOwner&&snipeOk&&snipeOpen,"h"]];
 function logEvent(action,kind,tid,tname,detail){
   if(!sb||!uid)return;
   sb.from("audit_log").insert({actor:uid,actor_name:(me&&me.name)||"?",action:String(action).slice(0,60),kind,target:tid||null,target_name:String(tname||"").slice(0,60),detail:String(detail||"").slice(0,300)})
@@ -1115,7 +1116,7 @@ function renderHost(board){
   $("#hh").textContent="Panel";
   const grp=(g,label)=>{const l=tabs.filter(t=>t[3]===g);return l.length?`<div class="tg"><div class="tgl">${label}</div><div class="tabs">${l.map(t=>`<button class="tab ${t[0]===hostTab?"on":""}" data-ht="${t[0]}">${t[1]}</button>`).join("")}</div></div>`:""};
   $("#htabs").innerHTML=grp("n","Normal perms")+grp("h","Host perms · hosts only");
-  ["over","players","order","tools","access","roles","clans","cw","home","logs","place","snipe","export","fights","track","warn"].forEach(k=>{$("#hp_"+k).hidden=k!==hostTab});
+  ["over","players","order","tools","prep","access","roles","clans","cw","home","logs","place","snipe","export","fights","track","warn"].forEach(k=>{$("#hp_"+k).hidden=k!==hostTab});
   if(hostTab==="over")renderOverview(board);
   if(hostTab==="roles")renderRoles();
   if(hostTab==="logs")renderAuditList("#llist","#lcount",$("#lq").value,false,$("#lf").value);
@@ -1123,6 +1124,7 @@ function renderHost(board){
   if(hostTab==="snipe")renderSnipe();
   if(hostTab==="tools")renderTools(board);
   if(hostTab==="access")renderAccess();
+  if(hostTab==="prep")renderPrep();
   if(hostTab==="order")renderOrder(board);
   if(hostTab==="export")$("#exL").disabled=!can("logs");
   if(hostTab==="fights")renderFights();
@@ -1464,6 +1466,55 @@ async function trPurge(){
   logEvent("tracking log purged","general",null,"","");trRows=[];renderTracking(true);
 }
 
+/* ---- pre-made profiles (hosts): make a profile for someone by Discord ID before they ever log in ---- */
+function renderPrep(force){
+  const b=$("#pbox");if(!b)return;
+  const ae=document.activeElement;if(!force&&ae&&b.contains(ae)&&/^(INPUT|SELECT)$/.test(ae.tagName))return;
+  if(!isOwner){b.innerHTML=`<div class="rbox"><div class="sub">Only hosts can create pre-made profiles.</div></div>`;return}
+  if(!prepOk){b.innerHTML=`<div class="rbox"><div class="sl">Pre-made profiles</div><div class="err" style="margin-top:8px">Not set up yet — run <b>prepared_profiles.sql</b> in the Supabase SQL editor, then reload.</div></div>`;return}
+  const rows=prepRows.map(r=>({r,p:profiles.find(x=>x.id===r.user_id)})).filter(x=>x.p).sort((a,c)=>(Date.parse(c.r.created_at)||0)-(Date.parse(a.r.created_at)||0));
+  b.innerHTML=`<div class="rbox"><div class="sl">Create a profile before they join</div>
+    <div class="sub" style="margin-top:6px">Gets a real profile you can place on the leaderboard, in clans and in line-ups right away. When that person first signs in with the matching Discord account, the profile becomes theirs automatically. Open one from the list to set grade, board spot, roles and clan.</div>
+    <div class="sub" style="margin-top:6px">Discord user ID: Discord › Settings › Advanced › turn on Developer Mode, then right-click the person › Copy User ID.</div>
+    <div class="cform">
+      <div><label>Discord user ID</label><input data-prp="did" inputmode="numeric" maxlength="25" placeholder="e.g. 523755389544693791" value="${esc(prF.did)}" autocomplete="off"></div>
+      <div><label>Display name</label><input data-prp="nm" maxlength="40" placeholder="Shown until they log in" value="${esc(prF.nm)}" autocomplete="off"></div>
+      <div><label>Roblox username</label><input data-prp="rb" maxlength="20" placeholder="Roblox username" value="${esc(prF.rb)}" autocomplete="off"></div>
+      <div><label>Region</label><select data-prp="rg">${Object.entries(REG).map(([k,v])=>`<option value="${k}" ${k===prF.rg?"selected":""}>${k} · ${v}</option>`).join("")}</select></div>
+    </div>
+    <div class="acts"><button class="solid" id="prAdd" ${prBusy?"disabled":""}>Create profile</button></div>
+    <div class="${prBad?"err":"fmsg"}">${esc(prMsg)}</div></div>
+  <div class="rbox"><div class="sl">Waiting for their owner to log in · ${rows.length}</div>
+    <div class="list" style="margin-top:8px">${rows.map(({r,p})=>`<div class="card hrow"><div class="l" data-id="${esc(p.id)}" style="cursor:pointer">${av(p)}<div style="min-width:0"><div class="nm">${nmx(p)}${tags(p)}</div><div class="pt">${esc(gl(p))} · @${esc(p.roblox)} · ${p.region} · ID ${esc(r.discord_id)}${onB(p)?" · on board":""}</div></div></div><div style="display:flex;gap:6px"><button class="ghost" data-copy="${esc(r.discord_id)}" title="Copy Discord ID">ID</button><button class="ghost danger" data-prdel="${esc(p.id)}">Remove</button></div></div>`).join("")||`<div class="empty">No pre-made profiles yet.</div>`}</div></div>`;
+}
+async function prCreate(){
+  const say=(m,bad)=>{prMsg=m;prBad=!!bad;renderPrep(true)};
+  if(!sb||!isOwner)return say("Only hosts can do this.",true);
+  const did=prF.did.trim(),nm=prF.nm.trim(),rb=prF.rb.trim().replace(/^@/,"");
+  if(!/^\d{15,25}$/.test(did))return say("Enter the Discord user ID — digits only (not the username).",true);
+  if(!nm)return say("Enter a display name.",true);
+  if(!/^[A-Za-z0-9_]{3,20}$/.test(rb))return say("Roblox usernames are 3–20 letters, numbers or underscores.",true);
+  if(!REG[prF.rg])return say("Choose a region.",true);
+  prBusy=true;say("Creating…");
+  const r=await sb.rpc("admin_prepare",{did,nm,rb,rg:prF.rg});
+  prBusy=false;
+  if(r.error)return say(/admin_prepare|schema cache|could not find/i.test(r.error.message)?"Not set up yet — run prepared_profiles.sql in Supabase first.":"Couldn’t create it: "+(r.error.code==="23505"?"that Roblox username is already taken.":r.error.message),true);
+  logEvent("pre-made profile created","general",r.data||null,nm,"discord "+did+" · "+rb+" · "+prF.rg);
+  Object.assign(prF,{did:"",nm:"",rb:""});
+  await loadProfiles();say(nm+" is ready — open them from the list to set grade, clan and board spot.");
+}
+async function prDelete(id){
+  const p=profiles.find(x=>x.id===id);if(!sb||!isOwner||!p)return;
+  if(!confirm("Remove the pre-made profile for "+p.name+"? Their clan membership and board spot go with it."))return;
+  const r=await sb.rpc("admin_unprepare",{target:id});
+  if(r.error){prMsg="Couldn’t remove it: "+r.error.message;prBad=true;return renderPrep(true)}
+  logEvent("pre-made profile removed","general",id,p.name,"");
+  prMsg=p.name+" removed.";prBad=false;await loadProfiles();renderPrep(true);
+}
+document.addEventListener("input",e=>{const k=e.target&&e.target.dataset&&e.target.dataset.prp;if(k)prF[k]=e.target.value});
+document.addEventListener("click",e=>{const t=e.target;if(!t.closest)return;
+  if(t.closest("#prAdd"))return prCreate();
+  const d=t.closest("[data-prdel]");if(d)return prDelete(d.dataset.prdel)});
 /* ---- tools tab ---- */
 async function makeBoardImage(region){
   try{await document.fonts.load('72px "Pirata One"');await document.fonts.load('800 28px Archivo')}catch(e){}
@@ -2077,7 +2128,7 @@ async function loadProfiles(){
   const {data,error}=await sb.from("profiles").select("*");
   if(my!==loadSeq)return;
   if(error){demo=true;reason="Couldn’t load profiles: "+error.message;render();return}
-  const [rr,rc,cl,cm,ca,cs,px]=await Promise.all([sb.from("roles").select("name,perms"),sb.rpc("registered_count"),sb.from("clans").select("*"),sb.from("clan_members").select("*"),sb.from("clan_apps").select("*"),sb.from("clan_side").select("*"),sb.from("profile_extra").select("*")]);
+  const [rr,rc,cl,cm,ca,cs,px,pp]=await Promise.all([sb.from("roles").select("name,perms"),sb.rpc("registered_count"),sb.from("clans").select("*"),sb.from("clan_members").select("*"),sb.from("clan_apps").select("*"),sb.from("clan_side").select("*"),sb.from("profile_extra").select("*"),sb.from("prepared_profiles").select("*")]);
   if(my!==loadSeq)return;
   demo=false;reason="";
   rolesOk=!rr.error;
@@ -2085,7 +2136,7 @@ async function loadProfiles(){
   if(!rr.error)roleColors=Object.fromEntries(rr.data.map(r=>[r.name,((r.perms||"").split(",").map(x=>x.trim()).find(x=>x.startsWith("c="))||"").slice(2)]));
   clansOk=!cl.error&&!cm.error;
   sideOk=!cs.error;sideMem=sideOk?Object.fromEntries((cs.data||[]).map(m=>[m.user_id,m.clan_id])):{};sideSwap=sideOk?Object.fromEntries((cs.data||[]).map(m=>[m.user_id,!!m.swap])):{};
-  pexOk=!px.error;pex=pexOk?Object.fromEntries((px.data||[]).map(r=>[r.user_id,r])):{};
+  prepOk=!pp.error;prepRows=prepOk?(pp.data||[]):[];pexOk=!px.error;pex=pexOk?Object.fromEntries((px.data||[]).map(r=>[r.user_id,r])):{};
   if(clansOk){clans=cl.data||[];clanMem=Object.fromEntries((cm.data||[]).map(m=>[m.user_id,m.clan_id]));clanApps=ca.error?[]:(ca.data||[])}else{clans=[];clanMem={};clanApps=[]}
   regN=(!rc.error&&typeof rc.data==="number")?rc.data:null;
   profiles=data.filter(p=>REG[p.region]||p.region===NONE).map(p=>({id:p.user_id,name:p.name,roblox:p.roblox,region:p.region,grade:p.grade,sub:(SUBS.includes(p.sub)||p.sub===NONE)?p.sub:"Low",subsub:(SSUBS.includes(p.subsub)||p.subsub===NONE)?p.subsub:"Weak",ranked:!!p.ranked,banned:!!p.banned,reason:p.ban_reason||"",roles:(p.roles||"").split(",").map(x=>x.trim()).filter(Boolean),discord:p.discord_id||"",uname:p.discord_username||"",avatar:p.custom_avatar||p.avatar_url,custom:p.custom_avatar||"",created:Date.parse(p.created_at)||0,pos:(p.board_pos==null?null:+p.board_pos)}));
@@ -2582,6 +2633,7 @@ function renderClansPanel(){
 }
 /* ---- profile page ---- */
 let pex={},pexOk=true,profId=null,profBack="board";
+let prepRows=[],prepOk=true,prF={did:"",nm:"",rb:"",rg:"NA"},prMsg="",prBad=false,prBusy=false;
 function openProfile(id){
   if(!profiles.some(p=>p.id===id))return;
   if($("#modal").classList.contains("open"))closeModal();
@@ -2672,7 +2724,9 @@ async function refreshAuth(){
     {const i=(session.user.identities||[]).find(x=>x.provider==="discord");myDiscord=String(m.provider_id||(i&&i.id)||(i&&i.identity_data&&i.identity_data.sub)||"")}
     me={name:(m.custom_claims&&m.custom_claims.global_name)||m.full_name||m.name||"You",avatar:m.avatar_url};
     const r=await sb.rpc("is_admin");isOwner=r.data===true;if(!isOwner){snipeOk=false;snipeOpen=false}
-    if(syncedFor!==uid){syncedFor=uid;sb.rpc("sync_discord").then(()=>loaded&&loadProfiles())}
+    if(syncedFor!==uid){syncedFor=uid;
+      try{const c=await sb.rpc("claim_prepared");if(c&&c.data===true&&loaded)await loadProfiles()}catch(e){console.warn("claim_prepared:",e)}
+      sb.rpc("sync_discord").then(()=>loaded&&loadProfiles())}
   }
   syncOwnName();hostSync();renderAuth();render();applyGate();maybeOnboard();if(staff()&&!audit.length&&!auditErr)loadAudit();trackVisit();
 }
