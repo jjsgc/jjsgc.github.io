@@ -588,6 +588,16 @@ details.fxm summary{display:flex;align-items:center;gap:12px;cursor:pointer;list
 .lgst{width:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:8px;margin:2px 0 6px 46px}.lgst label{margin:0 0 4px;font-size:9px}.lgst input{padding:8px 10px}
 .ftbl .up{color:#7be0a0;font-weight:700}.ftbl .dn{color:#ff8a8a;font-weight:700}
 button.xs{padding:6px 10px;font-size:11px}.cwscr.xs{gap:10px}
+
+/* ---- gold / silver league clans ---- */
+.lgb{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:999px;font:800 9px var(--sans);letter-spacing:.2em;text-transform:uppercase;vertical-align:middle;border:1px solid}
+.lgb.gold{color:#f2c445;border-color:#8a6a12;background:rgba(242,196,69,.1)}
+.lgb.silver{color:#d3d8e0;border-color:#6b7380;background:rgba(195,200,208,.1)}
+.lrow.cl.lg-gold{background:linear-gradient(90deg,rgba(242,196,69,.13),rgba(242,196,69,.02) 55%,transparent);box-shadow:inset 3px 0 0 #f2b800}
+.lrow.cl.lg-silver{background:linear-gradient(90deg,rgba(195,200,208,.12),rgba(195,200,208,.02) 55%,transparent);box-shadow:inset 3px 0 0 #c3c8d0}
+.lrow.cl.lg-gold:hover{background:linear-gradient(90deg,rgba(242,196,69,.2),rgba(242,196,69,.04) 55%,transparent)}
+.lrow.cl.lg-silver:hover{background:linear-gradient(90deg,rgba(195,200,208,.19),rgba(195,200,208,.04) 55%,transparent)}
+.lrow.cl.lg-gold .lrg{color:#f2c445}.lrow.cl.lg-silver .lrg{color:#d3d8e0}
 </style>
 </head>
 <body>
@@ -1611,7 +1621,7 @@ async function embSend(which){
   embBusy=false;render();
 }
 /* ---- clan wars webhooks (fixtures / results / top 10 clans) ---- */
-const CWH_KEY="jj_cwhook2",CWH_PREV="jj_cltop_prev",CWH_NAMES={fix:"Fixtures",res:"Results",top:"Top 10 clans",show:"Clan showcase"};
+const CWH_KEY="jj_cwhook2",CWH_PREV="jj_cltop_prev",CWH_NAMES={fix:"Fixtures",res:"Results",top:"Top 11 clans",show:"Clan showcase"};
 const cwhLoad=()=>{try{return Object.assign({fix:"",res:"",top:"",show:"",auto:true},JSON.parse(localStorage.getItem(CWH_KEY)||"{}"))}catch(e){return{fix:"",res:"",top:"",show:"",auto:true}}};
 function cwhRead(){const o=cwhLoad();["fix","res","top","show"].forEach(k=>{const u=$("#cwU_"+k);if(u)o[k]=(u.value||"").trim()});const a=$("#cwAuto");if(a)o.auto=a.checked;try{localStorage.setItem(CWH_KEY,JSON.stringify(o))}catch(e){}return o}
 let cwhMsg={fix:"",res:"",top:"",show:""},cwhBusy=false;
@@ -1655,7 +1665,7 @@ function cwhRecords(){
   return rec;
 }
 const cwhPrev=()=>{try{return JSON.parse(localStorage.getItem(CWH_PREV)||"null")}catch(e){return null}};
-function cwhTop(){return clans.filter(c=>c.place).sort((a,b)=>(a.place-b.place)||byName(a,b)).slice(0,10)}
+function cwhTop(){return clans.filter(c=>c.place).sort((a,b)=>(a.place-b.place)||byName(a,b)).slice(0,11)}
 function cwhTopEmbeds(list,line){
   const rec=cwhRecords(),prev=cwhPrev();
   return list.map((c,i)=>{
@@ -1664,8 +1674,9 @@ function cwhTopEmbeds(list,line){
     const r=rec[c.id]||{w:0,l:0};
     let st="→ Stable";
     if(prev){const o=prev[c.id];if(o==null)st="🆕 New";else if(+c.place<o)st="▲ Up "+(o-c.place);else if(+c.place>o)st="▼ Down "+(c.place-o)}
-    const e={title:dTrunc((i+1)+" | "+dEsc(c.name),250),color:CWH_WHITE,description:dTrunc("**"+names+"**",4000),
+    const e={title:dTrunc((i+1)+" | "+dEsc(c.name),250),color:lgHex(c),description:dTrunc("**"+names+"**",4000),
       fields:[{name:"Record",value:"`W: "+r.w+" | L: "+r.l+"`",inline:true},{name:"Status",value:"`"+st+"`",inline:true}]};
+    e.fields.push({name:"League",value:lgTier(c)==="gold"?"🥇 Gold League":lgTier(c)==="silver"?"🥈 Silver League":"No league",inline:true});
     const th=cwhThumb(c);if(th)e.thumbnail={url:th};
     return cwhFin(e,line);
   });
@@ -1675,9 +1686,10 @@ function cwhShowList(){return clans.slice().sort((a,b)=>(a.place?0:1)-(b.place?0
 function cwhShowEmbeds(list,line){
   return list.map(c=>{
     const own=c.owner?profiles.find(p=>p.id===c.owner):null,n=clanMembers(c).length;
-    const e={title:dTrunc("["+dEsc(c.tag)+"] "+dEsc(c.name),250),color:0x2b2d31,
+    const e={title:dTrunc("["+dEsc(c.tag)+"] "+dEsc(c.name),250),color:(lgTier(c)?lgHex(c):0x2b2d31),
       fields:[{name:"Leader",value:own?dTrunc(dEsc(own.name),200):"—",inline:true},{name:"Members",value:String(n),inline:true}]};
     if(c.place)e.fields.push({name:"Placement",value:"#"+c.place,inline:true});
+    if(lgTier(c))e.fields.push({name:"League",value:lgTier(c)==="gold"?"🥇 Gold":"🥈 Silver",inline:true});
     if((c.descr||"").trim())e.description=dTrunc(dEsc(c.descr.trim()),1000);
     const th=cwhThumb(c);if(th)e.thumbnail={url:th};
     return cwhFin(e,line);
@@ -1795,10 +1807,10 @@ function renderTools(board){
       <div class="trow" style="margin-top:14px"><button id="embSave">Save</button><button class="solid" data-emb="all" ${can("export")&&!embBusy?"":"disabled"}>Send to all</button></div>
     </div>
     <div class="rbox"><div class="sl">Clan wars webhooks</div>
-      <div class="sub">Separate Discord channels for fixtures, results, the top 10 clans and the clan showcase. URLs are saved only in this browser, so auto-posting works when you save from this browser.</div>
+      <div class="sub">Separate Discord channels for fixtures, results, the top 11 clans and the clan showcase. URLs are saved only in this browser, so auto-posting works when you save from this browser.</div>
       ${(()=>{const h=cwhLoad(),ok=(can("export")||can("cw"))&&!cwhBusy?"":"disabled";
         const row=(k,note)=>`<div style="margin-top:14px"><div class="sl" style="margin:0 0 6px">${CWH_NAMES[k]}</div><div class="trow"><input id="cwU_${k}" type="password" autocomplete="off" placeholder="https://discord.com/api/webhooks/…" value="${esc(h[k])}" style="flex:1;min-width:0;background:#000;border:1px solid var(--line);color:var(--fg);padding:11px 14px;font:400 14px var(--sans);border-radius:8px;outline:none"><button data-cwh="${k}" ${ok}>Send</button></div><div class="sub" style="margin:4px 0 0">${esc(cwhMsg[k]||note)}</div></div>`;
-        return row("fix","Sends the next upcoming week.")+row("res","Sends the latest week.")+row("top","Top 10 placed clans with record and status (up or down since the last post).")+row("show","Posts every registered clan: picture, name, description, leader and member count.")+`<label class="trow" style="margin-top:14px;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="cwAuto" ${h.auto?"checked":""}><span class="sub" style="margin:0">Post fixtures and results automatically when saved (changed weeks only)</span></label><div class="trow" style="margin-top:10px"><button id="cwhSave">Save</button></div>`})()}
+        return row("fix","Sends the next upcoming week.")+row("res","Sends the latest week.")+row("top","Top 11 placed clans with record and status (up or down since the last post).")+row("show","Posts every registered clan: picture, name, description, leader and member count.")+`<label class="trow" style="margin-top:14px;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="cwAuto" ${h.auto?"checked":""}><span class="sub" style="margin:0">Post fixtures and results automatically when saved (changed weeks only)</span></label><div class="trow" style="margin-top:10px"><button id="cwhSave">Save</button></div>`})()}
     </div>
     <div class="rbox"><div class="sl">Copy for Discord</div>
       <div class="sub">Top 25 overall, top 20 per region, as formatted text.</div>
@@ -2274,6 +2286,9 @@ const lgClan=id=>clans.find(c=>String(c.id)===String(id));
 const lgSt=(src,id)=>(src.stats&&src.stats[String(id)])||lgZero();
 const lgG=n=>n>0?"+"+n:n<0?String(n):"0";
 const lgCls=n=>n>0?"up":n<0?"dn":"";
+const lgTier=c=>{const id=String(c.id);return (cwLg.gold||[]).map(String).includes(id)?"gold":(cwLg.silver||[]).map(String).includes(id)?"silver":""};
+const lgBadge=c=>{const t=lgTier(c);return t?`<span class="lgb ${t}">${t==="gold"?"Gold":"Silver"}</span>`:""};
+const lgHex=c=>{const t=lgTier(c);return t==="gold"?0xf2b800:t==="silver"?0xc3c8d0:0xffffff};
 function lgStand(ids){
   return ids.filter(lgClan).map(id=>Object.assign({id:String(id)},lgSt(cwLg,id)))
     .sort((x,y)=>(y.lp-x.lp)||(y.rp-x.rp)||byName(lgClan(x.id),lgClan(y.id)));
@@ -2546,7 +2561,7 @@ function renderClansList(){
   const R=clans.filter(c=>!c.place).sort((a,b)=>(clanMembers(b).length-clanMembers(a).length)||byName(a,b)).filter(f);
   $("#clcount").textContent=`${P.length+R.length} clan${P.length+R.length===1?"":"s"}`;
   const row=c=>{const own=c.owner?profiles.find(p=>p.id===c.owner):null;
-    return `<div class="lrow cl" data-clan="${esc(c.id)}"><span class="lrk${c.place?dg(c.place):""}">${c.place?esc(c.place):"—"}</span><div class="l">${cav(c)}<div style="min-width:0"><div class="nm">${ctag(c)}${esc(c.name)}</div><div class="pt">Leader: ${own?nmx(own,1):"—"}${c.descr?" · "+esc(c.descr):""}</div></div></div><span class="lrg">${clanMembers(c).length}</span></div>`};
+    return `<div class="lrow cl${lgTier(c)?" lg-"+lgTier(c):""}" data-clan="${esc(c.id)}"><span class="lrk${c.place?dg(c.place):""}">${c.place?esc(c.place):"—"}</span><div class="l">${cav(c)}<div style="min-width:0"><div class="nm">${ctag(c)}${esc(c.name)}${lgBadge(c)}</div><div class="pt">Leader: ${own?nmx(own,1):"—"}${c.descr?" · "+esc(c.descr):""}</div></div></div><span class="lrg">${clanMembers(c).length}</span></div>`};
   box.innerHTML=(P.length||R.length)?P.map(row).join("")+(P.length&&R.length?`<div class="sl" style="margin:20px 0 6px 8px">Not placed yet</div>`:"")+R.map(row).join(""):`<div class="empty">${q?"No clans found.":"No clans yet."}</div>`;
 }
 function renderClanPage(){
@@ -2576,7 +2591,7 @@ function renderClanPage(){
     +(canDecide(c)?`<button class="ghost" data-cmanage="1">${manageOpen?"Hide manage":"Manage clan"}</button>`:"")
     +(can("clans")?`<button class="ghost" data-cedit="${esc(c.id)}">Edit in panel</button>`:"");
   box.innerHTML=`<button class="ghost" data-go="${esc(clanBack||"board")}">← Back</button>
-  <div class="chead" style="display:flex;align-items:center;gap:16px;margin-top:12px">${cav(c,"big")}<h2 style="margin:0"><span style="color:${clanCol(c)};font-weight:800">[${esc(c.tag)}]</span> ${esc(c.name)}</h2></div>
+  <div class="chead" style="display:flex;align-items:center;gap:16px;margin-top:12px">${cav(c,"big")}<h2 style="margin:0"><span style="color:${clanCol(c)};font-weight:800">[${esc(c.tag)}]</span> ${esc(c.name)}${lgBadge(c)}</h2></div>
   ${c.descr?`<div class="cdesc">${esc(c.descr)}</div>`:""}
   <div class="sub" style="margin:6px 0 16px">Leader: ${own?nmx(own,1):"—"}</div>
   <div class="tiles"><div class="tile"><span>Clan placement</span><b>${c.place?"#"+c.place:"—"}</b><em>${c.place?"Set by the hosts":"Not placed yet"}</em></div>
