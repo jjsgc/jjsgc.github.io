@@ -1553,8 +1553,9 @@ function cwhEmbeds(kind,wk,line){
       const f=(r.fights||[]).filter(x=>x.w).map(x=>"> **"+dEsc(pName(x.w==="A"?x.pa:x.pb))+"** → **"+dEsc(pName(x.w==="A"?x.pb:x.pa))+"**").join("\n");
       return "**Round "+(i+1)+"** · "+rCount(r,"A")+"–"+rCount(r,"B")+(f?"\n"+f:"");
     }).join("\n\n");
-    const lines=(m.duels&&m.duels.length)?m.duels.map(d=>"> **"+dEsc(pName(d.pa))+"** "+(+d.sa||0)+"–"+(+d.sb||0)+" **"+dEsc(pName(d.pb))+"**").join("\n"):linesOld;
-    const e={color:CWH_WHITE,description:dTrunc("**"+cwhClan(m.a)+"**  "+s.a+" – "+s.b+"  **"+cwhClan(m.b)+"**\n\n"+(lines||"No fights yet."),4000),footer:{text:"Fights "+s.fa+" – "+s.fb+(win?" · Winner: "+win.name:s.a===s.b&&(s.a||s.b)?" · Draw":"")}};
+    const kt=(cid,arr)=>"**"+cwhClan(cid)+"** (Total kills "+kSum(arr)+")\n"+((arr||[]).map(e=>dEsc(kName(e))+" – "+(+e.k||0)).join("\n")||"—");
+    const lines=m.fmt==="kills"?(m.note?"*"+dEsc(m.note)+"*\n\n":"")+kt(m.a,m.kA)+"\n\n"+kt(m.b,m.kB):(m.duels&&m.duels.length)?m.duels.map(d=>"> **"+dEsc(pName(d.pa))+"** "+(+d.sa||0)+"–"+(+d.sb||0)+" **"+dEsc(pName(d.pb))+"**").join("\n"):linesOld;
+    const e={color:CWH_WHITE,description:dTrunc("**"+cwhClan(m.a)+"**  "+s.a+" – "+s.b+"  **"+cwhClan(m.b)+"**\n\n"+(lines||"No fights yet."),4000),footer:{text:(m.fmt==="kills"?"Kills ":"Fights ")+s.fa+" – "+s.fb+(win?" · Winner: "+win.name:s.a===s.b&&(s.a||s.b)?" · Draw":"")}};
     return cwhFin(e,line);
   });
 }
@@ -2174,7 +2175,9 @@ const fxWhen=iso=>{const d=new Date(iso);return isNaN(d)?"":d.toLocaleString([],
 const toLocalInput=iso=>{const d=new Date(iso);if(!iso||isNaN(d))return"";const p=n=>String(n).padStart(2,"0");return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`};
 const fxNames=ids=>(ids||[]).map(i=>pName(i)).join(", ")||"—";
 const rCount=(r,w)=>(r.fights||[]).filter(f=>f.w===w).length;
-const rScore=m=>{let a=0,b=0,fa=0,fb=0;if(m.duels&&m.duels.length){m.duels.forEach(d=>{const x=+d.sa||0,y=+d.sb||0;fa+=x;fb+=y;if(x>y)a++;else if(y>x)b++});return{a,b,fa,fb}}(m.rounds||[]).forEach(r=>{const x=rCount(r,"A"),y=rCount(r,"B");fa+=x;fb+=y;if(x>y)a++;else if(y>x)b++});return{a,b,fa,fb}};
+const kName=e=>e.p?pName(e.p):(e.n||"—");
+const kSum=a=>(a||[]).reduce((t,e)=>t+(+e.k||0),0);
+const rScore=m=>{let a=0,b=0,fa=0,fb=0;if(m.fmt==="kills")return{a:+m.sa||0,b:+m.sb||0,fa:kSum(m.kA),fb:kSum(m.kB)};if(m.duels&&m.duels.length){m.duels.forEach(d=>{const x=+d.sa||0,y=+d.sb||0;fa+=x;fb+=y;if(x>y)a++;else if(y>x)b++});return{a,b,fa,fb}}(m.rounds||[]).forEach(r=>{const x=rCount(r,"A"),y=rCount(r,"B");fa+=x;fb+=y;if(x>y)a++;else if(y>x)b++});return{a,b,fa,fb}};
 function fxMatchView(m){
   const side=(cid,mn,sb2)=>`<div><div class="cwr" style="margin-top:0">${esc(clName(cid))}</div><div class="cwl"><span class="lb">Main</span> ${esc(fxNames(mn))}</div><div class="cwl"><span class="lb">Sub</span> ${esc(fxNames(sb2))}</div></div>`;
   const has=(m.mainA||[]).length+(m.subA||[]).length+(m.mainB||[]).length+(m.subB||[]).length;
@@ -2292,12 +2295,40 @@ document.addEventListener("input",e=>{
   lgd.stats=lgd.stats||{};const st=lgd.stats[id]=lgd.stats[id]||lgZero();st[f]=v;
   if(f==="lp"||f==="rp"){const g=f==="lp"?"gl":"gr";st[g]=v-(lgSt(cwLg,id)[f]||0);const gi=document.querySelector(`[data-lgst="${id}:${g}"]`);if(gi)gi.value=st[g]}
 });
+function kImport(m,txt){
+  const L=String(txt||"").replace(/\r/g,"").split("\n").map(l=>l.replace(/[*_`>]/g,"").trim());
+  const ca=clanById(m.a),cb=clanById(m.b),norm=x=>String(x||"").toLowerCase().replace(/[^a-z0-9]/g,"");
+  const hit=(c,x)=>{if(!c)return false;const n=norm(x),cn=norm(c.name);return !!n&&(n===norm(c.tag)||n===cn||(cn&&(cn.includes(n)||n.includes(cn))))};
+  const side=x=>{const a=hit(ca,x),b=hit(cb,x);return a&&!b?"A":b&&!a?"B":""};
+  const out={A:null,B:null};let got=false;
+  const sc=L.find(l=>/\d+\s*[-–—]\s*\d+/.test(l)&&!/kills/i.test(l)&&!/^score/i.test(l)&&l.match(/^(.+?)\s+(\d+)\s*[-–—]\s*(\d+)\s+(.+?)(\s*\(.*\))?$/));
+  if(sc){const g=sc.match(/^(.+?)\s+(\d+)\s*[-–—]\s*(\d+)\s+(.+?)(?:\s*\((.*)\))?$/);
+    if(g){const sw=side(g[1])==="B"||(!side(g[1])&&side(g[4])==="A");m.sa=Math.min(99,+(sw?g[3]:g[2]));m.sb=Math.min(99,+(sw?g[2]:g[3]));if(g[5])m.note=g[5].trim().slice(0,60);got=true}}
+  let cur=null;const used=new Set();
+  const mem=sd=>{const c=clanById(sd==="A"?m.a:m.b);return c?clanMembers(c):[]};
+  L.forEach(l=>{
+    if(!l||/^(score|kills)\s*:?$/i.test(l))return;
+    const h=l.match(/^(.+?)\s*\(\s*total\s*kills\s*[-–—:=]?\s*(\d+)\s*\)\s*:?$/i);
+    if(h){let sd=side(h[1]);if(!sd||used.has(sd))sd=["A","B"].find(x=>!used.has(x))||"";cur=sd;if(sd){used.add(sd);out[sd]=[]}return}
+    const e=l.match(/^(.+?)\s*[-–—:=]\s*(\d+)$/);
+    if(e&&cur&&out[cur]){const nm=e[1].trim(),n=norm(nm),p=mem(cur).find(q=>norm(q.name)===n||norm(q.roblox)===n);
+      out[cur].push({p:p?p.id:"",n:p?"":nm.slice(0,30),k:Math.min(99,+e[2])});got=true}
+  });
+  if(!got)return false;
+  m.fmt="kills";if(out.A)m.kA=out.A;if(out.B)m.kB=out.B;if(!m.kA)m.kA=[];if(!m.kB)m.kB=[];return true;
+}
+function rsKillView(m){
+  const s=rScore(m),aw=s.a>s.b,bw=s.b>s.a;
+  const col=(cid,arr)=>`<div><div class="cwr" style="margin-top:0">${esc(clName(cid))} · ${kSum(arr)} kills</div>${(arr||[]).map(e=>`<div class="cwrf"><span class="rwn">${esc(kName(e))}</span><i style="margin-left:auto">${+e.k||0}</i></div>`).join("")||`<div class="sub" style="margin:4px 0">No kills reported.</div>`}</div>`;
+  return `<div class="vsw"><div class="vsc ${aw?"wa":bw?"wb":""}">${clSide(m.a)}<div class="vsm"><div class="cwscr"><span class="${aw?"cwwn":""}">${s.a}</span><span class="${bw?"cwwn":""}">${s.b}</span></div><span class="sc2">${m.note?esc(m.note):"Kills <span>"+s.fa+"</span><span>"+s.fb+"</span>"}</span></div>${clSide(m.b,"r")}</div><details class="vdt" open><summary>Kills <em>${s.fa} – ${s.fb}</em></summary><div class="fxl" style="margin:6px 0 0">${col(m.a,m.kA)}${col(m.b,m.kB)}</div></details></div>`;
+}
 function rsDuelView(m){
   const s=rScore(m),aw=s.a>s.b,bw=s.b>s.a;
   const rows=m.duels.map(d=>{const x=+d.sa||0,y=+d.sb||0;return `<div class="cwrf dl"><span class="${x>y?"rwn":"rln"}">${esc(pName(d.pa))}</span><span class="dsc"><b class="${x>y?"cwwn":""}">${x}</b> – <b class="${y>x?"cwwn":""}">${y}</b></span><span class="${y>x?"rwn":"rln"}">${esc(pName(d.pb))}</span></div>`}).join("");
   return `<div class="vsw"><div class="vsc ${aw?"wa":bw?"wb":""}">${clSide(m.a)}<div class="vsm"><div class="cwscr"><span class="${aw?"cwwn":""}">${s.a}</span><span class="${bw?"cwwn":""}">${s.b}</span></div><span class="sc2">FT5s won</span></div>${clSide(m.b,"r")}</div><details class="vdt" open><summary>FT5 line-ups <em>${m.duels.length}</em></summary>${rows}</details></div>`;
 }
 function rsMatchView(m){
+  if(m.fmt==="kills")return rsKillView(m);
   if(m.duels&&m.duels.length)return rsDuelView(m);
   const s=rScore(m),aw=s.a>s.b,bw=s.b>s.a,R=m.rounds||[];
   const rounds=R.map((r,i)=>{
@@ -2343,7 +2374,16 @@ function renderCwPanel(){
     const popt=(cid,sel)=>{const c=clanById(cid);return `<option value="">— Player —</option>`+(c?clanMembers(c).sort(byName):[]).map(p=>`<option value="${esc(p.id)}" ${p.id===sel?"selected":""}>${esc(p.name)}</option>`).join("")};
     const ds=(m.duels||[]).map((d,di)=>{const D=P+":"+di;return `<div class="rfrow"><select data-dl="${D}:pa">${popt(m.a,d.pa)}</select><input type="number" min="0" max="5" data-dl="${D}:sa" value="${+d.sa||0}"><i>–</i><input type="number" min="0" max="5" data-dl="${D}:sb" value="${+d.sb||0}"><select data-dl="${D}:pb">${popt(m.b,d.pb)}</select><button class="ghost danger xs" data-act="rdeld" data-p="${D}">×</button></div>`}).join("");
     return `<div class="fxcard"><div class="fxhead"><span class="fxn">${String(mi+1).padStart(2,"0")}</span><select data-rc="${P}:a">${copt(m.a)}</select><span class="cwscr xs"><span>${s.a}</span><span>${s.b}</span></span><select data-rc="${P}:b">${copt(m.b)}</select><button class="ghost danger" data-act="rdelm" data-p="${P}">Delete</button></div><div class="rdb"><div class="rdh"><b>FT5 line-ups</b></div><div class="sub" style="margin:0 0 8px">One row per FT5 between two members (score first to 5, e.g. 5–3). The clan that wins more FT5s wins the match.</div>${ds||`<div class="sub">No FT5s yet.</div>`}<button class="ghost xs" data-act="raddd" data-p="${P}" style="margin-top:6px">+ Add FT5</button></div></div>`};
-  const rcard=(mi)=>{const m=wk.matches[mi],P=wi+":"+mi,s=rScore(m);if(!(m.rounds&&m.rounds.length))return dcard(m,P,s,mi);
+  const kcard=(m,P,s,mi)=>{
+    const popt=(cid,e)=>{const c=clanById(cid);return `<option value="">— Other (type name) —</option>`+(c?clanMembers(c).sort(byName):[]).map(q=>`<option value="${esc(q.id)}" ${q.id===e.p?"selected":""}>${esc(q.name)}</option>`).join("")};
+    const kside=(sd,cid,arr)=>{
+      const rows=(arr||[]).map((e,i)=>{const K=P+":"+sd+":"+i;return `<div class="rfrow"><select data-kl="${K}:p">${popt(cid,e)}</select>${e.p?"":`<input data-kl="${K}:n" maxlength="30" placeholder="Name" value="${esc(e.n||"")}" style="flex:1;min-width:0;margin:0;text-align:left">`}<input type="number" min="0" max="99" data-kl="${K}:k" value="${+e.k||0}"><button class="ghost danger xs" data-act="kdel" data-p="${K}">×</button></div>`}).join("");
+      return `<div class="rdb"><div class="rdh"><b>${esc(clName(cid))}</b><span class="fxw">${kSum(arr)} kills</span></div>${rows||`<div class="sub">No players yet.</div>`}<button class="ghost xs" data-act="kadd" data-p="${P}:${sd}" style="margin-top:6px">+ Add player</button></div>`};
+    return `<div class="fxcard"><div class="fxhead"><span class="fxn">${String(mi+1).padStart(2,"0")}</span><select data-rc="${P}:a">${copt(m.a)}</select><span class="cwscr xs"><span>${s.a}</span><span>${s.b}</span></span><select data-rc="${P}:b">${copt(m.b)}</select><button class="ghost danger" data-act="rdelm" data-p="${P}">Delete</button></div>
+      <div class="rdb"><div class="rdh"><b>Paste a ref report</b></div><textarea class="cwt" style="min-height:110px" data-kpt="${P}" placeholder="Score:&#10;IMD 2-5 Arasaka (Germany 5v5 ft5)&#10;&#10;Kills:&#10;IMD (Total kills-25):&#10;neon-4 …"></textarea><div class="acts" style="margin-top:8px"><button class="ghost" data-act="kimp" data-p="${P}">Fill from report</button></div></div>
+      <div class="rdb"><div class="rdh"><b>Score</b></div><div class="rfrow"><input type="number" min="0" max="99" data-ks="${P}:sa" value="${+m.sa||0}"><i>–</i><input type="number" min="0" max="99" data-ks="${P}:sb" value="${+m.sb||0}"><input data-ks="${P}:note" maxlength="60" placeholder="Format, e.g. Germany 5v5 ft5" value="${esc(m.note||"")}" style="flex:1;min-width:0;margin:0;text-align:left"></div></div>
+      <div class="lug">${kside("A",m.a,m.kA)}${kside("B",m.b,m.kB)}</div></div>`};
+  const rcard=(mi)=>{const m=wk.matches[mi],P=wi+":"+mi,s=rScore(m);if(m.fmt==="kills")return kcard(m,P,s,mi);if(!(m.rounds&&m.rounds.length))return dcard(m,P,s,mi);
     const popt=(cid,sel)=>{const c=clanById(cid);return `<option value="">— Player —</option>`+(c?clanMembers(c).sort(byName):[]).map(p=>`<option value="${esc(p.id)}" ${p.id===sel?"selected":""}>${esc(p.name)}</option>`).join("")};
     const rounds=(m.rounds||[]).map((r,ri)=>{const Q=P+":"+ri;
       return `<div class="rdb"><div class="rdh"><b>Round ${ri+1}</b><span class="fxw sc2"><span>${rCount(r,"A")}</span><span>${rCount(r,"B")}</span></span><button class="ghost danger xs" data-act="rdelr" data-p="${Q}">Remove round</button></div>`+
@@ -2407,12 +2447,16 @@ document.addEventListener("click",e=>{
   const wi=+P[0],mi=+P[1],wk=L.weeks[wi],m=wk&&wk.matches[mi];
   if(act==="delw"){if(!wk||!confirm("Delete this week and everything in it?"))return;L.weeks.splice(wi,1)}
   else if(act==="addm"){if(!wk)return;wk.matches.push({id:uid8(),a:"",b:"",at:"",mainA:[],subA:[],mainB:[],subB:[]})}
-  else if(act==="raddm"){if(!wk)return;wk.matches.push({id:uid8(),a:"",b:"",duels:[]})}
+  else if(act==="raddm"){if(!wk)return;wk.matches.push({id:uid8(),a:"",b:"",fmt:"kills",sa:0,sb:0,note:"",kA:[],kB:[]})}
   else if(act==="delm"||act==="rdelm"){if(!m||!confirm("Delete this match?"))return;wk.matches.splice(mi,1)}
   else if(act==="add"&&m){const key=P[2],sd=key.slice(-1),sel=document.querySelector(`[data-sel="${wi}:${mi}:${key}"]`),id=sel&&sel.value;if(!id||(m["main"+sd]||[]).includes(id)||(m["sub"+sd]||[]).includes(id))return;(m[key]=m[key]||[]).push(id)}
   else if(act==="rm"&&m){m[P[2]]=(m[P[2]]||[]).filter(i=>i!==P[3])}
   else if(act==="use"&&m){const sd=P[2],c=clanById(sd==="A"?m.a:m.b);if(!c)return;const l=luGet(c);m["main"+sd]=l.main.slice();m["sub"+sd]=l.sub.slice()}
-  else if(act==="rimp"&&wk){const sel=document.querySelector('[data-sel="imp"]'),src=sel&&cwFx.weeks[+sel.value];if(!src)return;(src.matches||[]).forEach(x=>{if(!wk.matches.some(y=>y.a===x.a&&y.b===x.b))wk.matches.push({id:uid8(),a:x.a,b:x.b,duels:[]})})}
+  else if(act==="rimp"&&wk){const sel=document.querySelector('[data-sel="imp"]'),src=sel&&cwFx.weeks[+sel.value];if(!src)return;(src.matches||[]).forEach(x=>{if(!wk.matches.some(y=>y.a===x.a&&y.b===x.b))wk.matches.push(Object.assign({id:uid8(),a:"",b:"",fmt:"kills",sa:0,sb:0,note:"",kA:[],kB:[]},{a:x.a,b:x.b}))})}
+  else if(act==="kadd"&&m){(P[2]==="A"?(m.kA=m.kA||[]):(m.kB=m.kB||[])).push({p:"",n:"",k:0})}
+  else if(act==="kdel"&&m){(P[2]==="A"?m.kA:m.kB).splice(+P[3],1)}
+  else if(act==="kimp"&&m){const ta=document.querySelector('[data-kpt="'+wi+":"+mi+'"]');
+    if(kImport(m,ta?ta.value:"")){cwMsg="Filled from the report — check the names, then press Save results.";cwBad=false}else{cwMsg="Couldn’t find any score or kills in that text.";cwBad=true}}
   else if(act==="raddd"&&m){(m.duels=m.duels||[]).push({id:uid8(),pa:"",pb:"",sa:0,sb:0})}
   else if(act==="rdeld"&&m){m.duels.splice(+P[2],1)}
   else if(act==="raddr"&&m){(m.rounds=m.rounds||[]).push({id:uid8(),fights:[]})}
@@ -2429,7 +2473,7 @@ document.addEventListener("change",e=>{
     const [wi,mi,s]=(t.dataset.fxc||t.dataset.rc).split(":"),L=t.dataset.fxc?fxd:rsd,m=L.weeks[+wi]&&L.weeks[+wi].matches[+mi];if(!m)return;
     m[s]=t.value;
     if(t.dataset.fxc){if(s==="a"){m.mainA=[];m.subA=[]}else{m.mainB=[];m.subB=[]}}
-    else{(m.rounds||[]).forEach(r=>(r.fights||[]).forEach(f=>{if(s==="a")f.pa="";else f.pb=""}));(m.duels||[]).forEach(d=>{if(s==="a")d.pa="";else d.pb=""})}
+    else{((s==="a"?m.kA:m.kB)||[]).forEach(e=>{if(e.p){e.n=pName(e.p);e.p=""}});(m.rounds||[]).forEach(r=>(r.fights||[]).forEach(f=>{if(s==="a")f.pa="";else f.pb=""}));(m.duels||[]).forEach(d=>{if(s==="a")d.pa="";else d.pb=""})}
     t.blur();renderCwPanel();
   }else if(t.dataset.rf){
     const [wi,mi,ri,fi,key]=t.dataset.rf.split(":"),m=rsd.weeks[+wi]&&rsd.weeks[+wi].matches[+mi],f=m&&m.rounds[+ri]&&m.rounds[+ri].fights[+fi];
@@ -2437,6 +2481,12 @@ document.addEventListener("change",e=>{
   }else if(t.dataset.dl){
     const [wi,mi,di,key]=t.dataset.dl.split(":"),m=rsd.weeks[+wi]&&rsd.weeks[+wi].matches[+mi],d=m&&m.duels&&m.duels[+di];
     if(d){if(key==="sa"||key==="sb")d[key]=Math.max(0,Math.min(5,parseInt(t.value,10)||0));else d[key]=t.value;t.blur();renderCwPanel()}
+  }else if(t.dataset.kl){
+    const [wi,mi,sd,i,key]=t.dataset.kl.split(":"),m=rsd.weeks[+wi]&&rsd.weeks[+wi].matches[+mi],e=m&&(sd==="A"?m.kA:m.kB)&&(sd==="A"?m.kA:m.kB)[+i];
+    if(e){if(key==="k")e.k=Math.max(0,Math.min(99,parseInt(t.value,10)||0));else if(key==="p"){e.p=t.value;if(t.value)e.n=""}else e.n=t.value.slice(0,30);t.blur();renderCwPanel()}
+  }else if(t.dataset.ks){
+    const [wi,mi,key]=t.dataset.ks.split(":"),m=rsd.weeks[+wi]&&rsd.weeks[+wi].matches[+mi];
+    if(m){m[key]=key==="note"?t.value.slice(0,60):Math.max(0,Math.min(99,parseInt(t.value,10)||0));t.blur();renderCwPanel()}
   }
 });
 document.addEventListener("input",e=>{
