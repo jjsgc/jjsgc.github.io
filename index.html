@@ -1969,11 +1969,11 @@ function view(p){
   <div class="kv"><span>Status</span><span>${p.banned?"Banned"+(p.reason?" — "+esc(p.reason):""):p.ranked?"Competitive #"+p.rank:"Not competitive"}</span><span>Grade</span><span>${p.ranked?esc(gl(p)):"—"}</span><span>Region</span><span>${REG[p.region]||"None"}</span>${clansOk?`<span>Clan</span><span>${clanOf(p.id)?ctag(clanOf(p.id))+esc(clanOf(p.id).name)+(sideOf(p.id)?" · "+ctag(sideOf(p.id))+esc(sideOf(p.id).name):""):"—"}</span>`:""}<span>Roles</span><span>${p.roles.length?`<span class="rchips">${p.roles.map(badge).join("")}</span>`:"—"}</span></div>
   ${can("clans")&&clansOk?clanBox(p):""}
   ${canEdit?editor(p,false):""}<div class="err" id="err"></div>
-  <div class="acts">${canEdit?`<button class="solid" id="save">Save</button>`:""}${isOwner?`<button class="ghost" id="del">Remove</button>`:""}<button class="ghost" id="x">Close</button></div>`);
+  <div class="acts">${canEdit?`<button class="solid" id="save">Save</button>`:""}${isOwner&&p.id!==uid?`<button class="ghost" id="showEm" data-emid="${esc(p.id)}">Show account info</button>`:""}${isOwner?`<button class="ghost" id="del">Remove</button>`:""}<button class="ghost" id="x">Close</button></div><div class="sub" id="emOut" style="margin-top:8px"></div>`);
 }
 function onboard(){
   lock=true;onboarding=true;editId=uid;
-  openModal(`<h3>Welcome${me?", "+esc(me.name):""}</h3><div class="sub">Pick your region and enter your Roblox username to finish joining.</div>
+  openModal(`<h3>Welcome${me?", "+esc(me.name):""}</h3><div class="sub">Pick your region and enter your Roblox username to finish joining.</div><div class="sub" style="margin-top:6px">For moderation, hosts can see the email and basic account details (Discord name and ID, account age, last sign-in) from your Discord login, plus the IP addresses you sign in from.</div>
   ${editor({},true)}<div class="err" id="err"></div>
   <div class="acts"><button class="solid" id="save">Continue</button>${isOwner?`<button class="ghost" id="skip">Skip for now</button>`:""}</div>`);
 }
@@ -2037,6 +2037,16 @@ async function save(){
       if(has("f_rb")&&(old.roblox!==rb||old.region!==rg))logEvent("profile edited","general",editId,nm,`${old.roblox} / ${old.region} → ${rb} / ${rg}`);
     }
   }catch(e){$("#err").textContent=e.code==="23505"?"That Roblox username is already taken.":"Couldn’t save: "+(e.message||"permission denied")+(/check constraint|invalid input|violates/i.test(e.message||"")&&e.code!=="23505"?" \u2014 run none_values.sql in Supabase to allow \u201cNone\u201d.":"")}
+}
+/* ---- host moderation: IP history (needs login_ips.sql in Supabase) ---- */
+function ipBlock(r){
+  const fd=v=>{try{return v?new Date(v).toLocaleString():"—"}catch(e){return"—"}};
+  if(!r||r.error)return `<div style="margin-top:8px"><b>IP addresses</b><div class="err" style="margin-top:4px">${/admin_login_ips|schema cache|could not find/i.test((r&&r.error&&r.error.message)||"")?"Not set up yet — run login_ips.sql in Supabase, then reload.":esc((r&&r.error&&r.error.message)||"Couldn’t load IPs")}</div></div>`;
+  const d=r.data||{},ips=d.ips||[],oth=d.shared||[];
+  const rows=ips.map(x=>`<div style="display:flex;gap:8px;justify-content:space-between;align-items:center;padding:3px 0"><span><b>${esc(x.ip)}</b> · ${x.logins} sign-in${x.logins==1?"":"s"}</span><span style="opacity:.7">${fd(x.last_seen)}</span><button class="ghost" data-copy="${esc(x.ip)}" style="padding:2px 8px">Copy</button></div>`).join("");
+  const sh=oth.map(x=>{const q=profiles.find(p=>p.id===x.user_id);return `<div style="padding:3px 0"><b>${esc(q?q.name:"Unknown player")}</b>${q?` · @${esc(q.roblox)}`:""} <span style="opacity:.7">— same IP ${esc(x.ip)}</span></div>`}).join("");
+  return `<div style="margin-top:8px"><b>IP addresses</b> <span style="opacity:.7">(most recent first)</span>${rows||`<div style="padding:3px 0;opacity:.7">None logged yet — IPs are recorded from each person’s next sign-in.</div>`}</div>`+
+    (oth.length?`<div style="margin-top:8px"><b>Other accounts seen on these IPs</b>${sh}<div style="opacity:.7">Shared IPs can be family, school or mobile networks — a hint, not proof of an alt.</div></div>`:"");
 }
 async function loadProfiles(){
   const my=++loadSeq;
@@ -2694,7 +2704,8 @@ async function refreshAuth(){
     const r=await sb.rpc("is_admin");isOwner=r.data===true;if(!isOwner){snipeOk=false;snipeOpen=false}
     if(syncedFor!==uid){syncedFor=uid;
       try{const c=await sb.rpc("claim_prepared");if(c&&c.data===true&&loaded)await loadProfiles()}catch(e){console.warn("claim_prepared:",e)}
-      sb.rpc("sync_discord").then(()=>loaded&&loadProfiles())}
+      sb.rpc("sync_discord").then(()=>loaded&&loadProfiles());
+      try{sb.rpc("log_login_ip",{ua:(navigator.userAgent||"").slice(0,200)}).then(r=>{if(r&&r.error)console.warn("log_login_ip:",r.error.message)})}catch(e){}}
   }
   syncOwnName();hostSync();renderAuth();render();applyGate();maybeOnboard();if(staff()&&!audit.length&&!auditErr)loadAudit();
 }
@@ -2822,6 +2833,18 @@ document.addEventListener("click",async e=>{
   if(t.closest("#login")&&sb)return jjOauth({provider:"discord",options:{redirectTo:location.origin+"/"}});
   if(t.closest("#logout")){linkedRoblox=null;lnkErr="";await sb.auth.signOut();return}
   if(t.closest("#meBtn")){ranked();const p=profiles.find(p=>p.id===uid);return p?openProfile(p.id):onboard()}
+  if(t.id==="showEm"){const id=t.dataset.emid,o=$("#emOut"),pl=profiles.find(x=>x.id===id);if(!sb||!isOwner||!o)return;t.disabled=true;o.textContent="Loading…";
+    const [r,ipr]=await Promise.all([sb.rpc("admin_user_info",{target:id}),sb.rpc("admin_login_ips",{target:id})]);t.disabled=false;
+    if(r.error){o.textContent="Couldn’t get the info: "+r.error.message;return}
+    const d=r.data||{},fd=v=>{try{return v?new Date(v).toLocaleString():"—"}catch(e){return"—"}};
+    let dc="—";try{if(d.discord_id)dc=fd(Number((BigInt(d.discord_id)>>22n)+1420070400000n))}catch(e){}
+    const em=d.email||"";
+    const row=(k,v)=>`<div style="display:flex;gap:8px;justify-content:space-between;padding:3px 0"><span>${k}</span><b>${esc(String(v))}</b></div>`;
+    o.innerHTML=row("Email",em||"none shared")+(em?`<div style="text-align:right"><button class="ghost" data-copy="${esc(em)}" style="padding:4px 10px">Copy email</button></div>`:"")+
+      row("Email verified",d.email_verified?"yes":"no")+row("Discord name",d.discord_name||"—")+row("Discord ID",d.discord_id||"—")+
+      row("Discord account created",dc)+row("Joined this site",fd(d.created_at))+row("Last sign-in",fd(d.last_sign_in_at))+
+      ipBlock(ipr)+`<div style="margin-top:4px">This lookup is logged.</div>`;
+    logEvent("viewed account info","general",id,pl?pl.name:"","");return}
   if(t.id==="skip"){skipped=true;return closeModal()}
   if(t.id==="save")return save();
   if(t.id==="del"){if(isOwner&&confirm("Remove this profile?")){const dp=profiles.find(x=>x.id===editId);const dr=await sb.rpc("admin_delete",{target:editId});if(!dr.error)logEvent("profile removed","general",editId,dp?dp.name:"","");closeModal();loadProfiles()}return}
