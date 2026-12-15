@@ -2045,7 +2045,7 @@ function ipBlock(r){
   const d=r.data||{},ips=d.ips||[],oth=d.shared||[];
   const rows=ips.map(x=>`<div style="display:flex;gap:8px;justify-content:space-between;align-items:center;padding:3px 0"><span><b>${esc(x.ip)}</b> · ${x.logins} sign-in${x.logins==1?"":"s"}</span><span style="opacity:.7">${fd(x.last_seen)}</span><button class="ghost" data-copy="${esc(x.ip)}" style="padding:2px 8px">Copy</button></div>`).join("");
   const sh=oth.map(x=>{const q=profiles.find(p=>p.id===x.user_id);return `<div style="padding:3px 0"><b>${esc(q?q.name:"Unknown player")}</b>${q?` · @${esc(q.roblox)}`:""} <span style="opacity:.7">— same IP ${esc(x.ip)}</span></div>`}).join("");
-  return `<div style="margin-top:8px"><b>IP addresses</b> <span style="opacity:.7">(most recent first)</span>${rows||`<div style="padding:3px 0;opacity:.7">None logged yet — IPs are recorded from each person’s next sign-in.</div>`}</div>`+
+  return `<div style="margin-top:8px"><b>IP addresses</b> <span style="opacity:.7">(most recent first)</span>${rows||`<div style="padding:3px 0;opacity:.7">No IP found for this player yet.</div>`}</div>`+
     (oth.length?`<div style="margin-top:8px"><b>Other accounts seen on these IPs</b>${sh}<div style="opacity:.7">Shared IPs can be family, school or mobile networks — a hint, not proof of an alt.</div></div>`:"");
 }
 async function loadProfiles(){
